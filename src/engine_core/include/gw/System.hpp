@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <string_view>
 #include <vector>
 
@@ -57,6 +58,10 @@ public:
      *         system referencing itself). The message lists the systems involved.
      */
     std::vector<SystemInfo> resolveOrder(Phase phase) const;
+
+    size_t size() const { return _systems.size(); }
+
+    void truncate(size_t mark);
 
 private:
     std::vector<SystemInfo> _systems;

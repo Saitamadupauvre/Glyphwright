@@ -19,6 +19,8 @@ public:
     void resume();
     void tick(float dt);
 
+    void renderFrame();
+
     State state() const { return _state; }
 
 private:

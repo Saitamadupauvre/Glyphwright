@@ -29,6 +29,10 @@ public:
     const TypeInfo* find(std::string_view name) const;
     const std::vector<TypeInfo>& all() const { return _types; }
 
+    void truncate(size_t mark) {
+        if (mark < _types.size()) _types.resize(mark);
+    }
+
 private:
     std::vector<TypeInfo> _types;
 };

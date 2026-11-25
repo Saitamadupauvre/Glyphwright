@@ -1,7 +1,7 @@
 #include "gw/scene/SceneJson.hpp"
 #include <cstring>
 #include <sstream>
-#include "JsonValue.hpp"
+#include "gw/scene/JsonValue.hpp"
 #include "SceneDetail.hpp"
 
 namespace gw {
