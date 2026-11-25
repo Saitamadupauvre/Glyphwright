@@ -1,9 +1,13 @@
+#include <iostream>
 #include <typeindex>
+#include <variant>
 #include "gw/Hierarchy.hpp"
 #include "gw/Reflection.hpp"
 #include "gw/Transform.hpp"
 #include "gw/World.hpp"
 #include "gw/editor/app/EditorApp.hpp"
+#include "gw/editor/cli/cli.hpp"
+#include "gw/editor/cli/project_scaffold.hpp"
 
 namespace {
 
@@ -30,13 +34,34 @@ std::vector<gw::editor::KnownType> buildKnownTypes() {
     };
 }
 
+int runNew(const gw::editor::cli::NewCommand& command) {
+    gw::editor::cli::ScaffoldResult result = gw::editor::cli::create_project(command.name, command.parentPath);
+    if (!result.ok) {
+        std::cerr << "Error: " << result.error << "\n";
+        return 1;
+    }
+    std::cout << "Created project '" << command.name << "' at " << result.projectRoot.string() << "\n";
+    return 0;
+}
+
+int runOpen(const gw::editor::cli::OpenCommand& command) {
+    gw::World world = buildDemoWorld();
+    gw::editor::EditorApp app(world, gw::ReflectionRegistry::instance(), buildKnownTypes(),
+                               std::filesystem::current_path(), {}, command.rendererLibraryPath);
+    app.run();
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
-    gw::World world = buildDemoWorld();
-    std::filesystem::path rendererLibraryPath = argc > 1 ? std::filesystem::path(argv[1]) : std::filesystem::path{};
-    gw::editor::EditorApp app(world, gw::ReflectionRegistry::instance(), buildKnownTypes(),
-                               std::filesystem::current_path(), {}, rendererLibraryPath);
-    app.run();
-    return 0;
+    gw::editor::cli::Command command = gw::editor::cli::parse_command_line(argc, argv);
+
+    if (auto* exit = std::get_if<gw::editor::cli::ExitCommand>(&command)) {
+        std::cout << exit->out;
+        std::cerr << exit->err;
+        return exit->code;
+    }
+    if (auto* created = std::get_if<gw::editor::cli::NewCommand>(&command)) return runNew(*created);
+    return runOpen(std::get<gw::editor::cli::OpenCommand>(command));
 }
