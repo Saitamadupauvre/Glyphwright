@@ -42,3 +42,17 @@ TEST(Reflection, FieldsMatchDeclarationOrderAndOffsets) {
 TEST(Reflection, UnknownTypeReturnsNull) {
     EXPECT_EQ(gw::ReflectionRegistry::instance().find("DoesNotExist"), nullptr);
 }
+
+
+TEST(ReflectionTruncate, DropsTypesRegisteredAfterMark) {
+    gw::ReflectionRegistry registry;
+    registry.registerType(gw::TypeInfo{"KeepMe", 4, 4, {}});
+    size_t mark = registry.all().size();
+    registry.registerType(gw::TypeInfo{"DropMe", 4, 4, {}});
+
+    registry.truncate(mark);
+    EXPECT_NE(registry.find("KeepMe"), nullptr);
+    EXPECT_EQ(registry.find("DropMe"), nullptr);
+    registry.truncate(99);
+    EXPECT_EQ(registry.all().size(), 1u);
+}

@@ -11,11 +11,13 @@ FetchContent_MakeAvailable(googletest)
 add_executable(gw_tests)
 
 target_link_libraries(gw_tests PRIVATE
-    $<LINK_LIBRARY:WHOLE_ARCHIVE,engine_core>
+    engine_core
     $<LINK_LIBRARY:WHOLE_ARCHIVE,engine_stdlib>
     engine_render
     GTest::gtest_main
 )
+
+gw_copy_runtime_dlls(gw_tests)
 
 add_subdirectory(engine_core)
 add_subdirectory(engine_render)

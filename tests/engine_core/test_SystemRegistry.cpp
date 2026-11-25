@@ -239,3 +239,30 @@ TEST(SystemRegistry, MakeSystemInfoFoldsConstraints) {
     EXPECT_TRUE(none.after.empty());
     EXPECT_TRUE(none.before.empty());
 }
+
+
+namespace {
+void truncate_a(gw::World&) {}
+void truncate_b(gw::World&) {}
+} // namespace
+
+TEST(SystemRegistryTruncate, DropsSystemsRegisteredAfterMark) {
+    gw::SystemRegistry registry;
+    registry.registerSystem(gw::SystemInfo{"a", &truncate_a, gw::Phase::Update, {}, {}});
+    size_t mark = registry.size();
+    registry.registerSystem(gw::SystemInfo{"b", &truncate_b, gw::Phase::Update, {}, {}});
+
+    registry.truncate(mark);
+    auto order = registry.resolveOrder(gw::Phase::Update);
+    ASSERT_EQ(order.size(), 1u);
+    EXPECT_EQ(order[0].name, "a");
+}
+
+TEST(SystemRegistryTruncate, MarkAtOrBeyondSizeIsNoOpAndZeroClears) {
+    gw::SystemRegistry registry;
+    registry.registerSystem(gw::SystemInfo{"a", &truncate_a, gw::Phase::Update, {}, {}});
+    registry.truncate(5);
+    EXPECT_EQ(registry.size(), 1u);
+    registry.truncate(0);
+    EXPECT_EQ(registry.size(), 0u);
+}

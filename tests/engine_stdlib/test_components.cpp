@@ -8,9 +8,10 @@ TEST(StdlibComponents, SpriteIsReflected) {
     const gw::TypeInfo* info = gw::ReflectionRegistry::instance().find("gw::Sprite");
     ASSERT_NE(info, nullptr);
     EXPECT_EQ(info->size, sizeof(gw::Sprite));
-    ASSERT_EQ(info->fields.size(), 4u);
+    ASSERT_EQ(info->fields.size(), 5u);
     EXPECT_EQ(info->fields[0].name, "texture_id");
     EXPECT_EQ(info->fields[3].name, "layer");
+    EXPECT_EQ(info->fields[4].name, "color");
 }
 
 TEST(StdlibComponents, VelocityIsReflected) {
