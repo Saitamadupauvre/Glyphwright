@@ -45,6 +45,10 @@ Golden rule: useful in *any* game → engine. Specific to *this* game → dev co
 - Game project: `engine_add_game()` in a few lines of CMake, `src/components/*.hpp`, `src/systems/*.hpp/.cpp`, `src/game_module.cpp`. Sources via `GLOB_RECURSE` — editor must force full CMake reconfigure (not incremental) on build trigger to avoid glob staleness.
 - Two configs: Edit/Play = `game_logic.so` SHARED lib, Debug/RelWithDebInfo. Export = standalone `player` executable, Release, editor code never linked in.
 
+### engine_core is a shared library
+
+`engine_core` is `SHARED` (`gw_engine_core`) so the editor and the `game_logic` module share one `SystemRegistry`, `ReflectionRegistry` and `World` code. Executables link it normally (no whole-archive) and copy its DLL next to themselves with `gw_copy_runtime_dlls(<target>)`. Game modules must never link `engine_stdlib`/`engine_render` as real libraries (`$<COMPILE_ONLY:...>`), or their registrars would double-register. `PlayController` rolls the registries back (`truncate`) when it unloads the module.
+
 ### Static-registration whole-archive landmine
 
 `ENGINE_REFLECT`/`ENGINE_SYSTEM` self-register via a static object ctor — nothing calls them, no function ties into that TU. When such a component/system lives in a **static lib** (`.a`) — e.g. `engine_stdlib`, any future static game/component lib — the linker only pulls `.o` files that resolve an undefined symbol something else references. Since nothing calls into a pure-registration TU, the linker drops it silently: no compile/link error, reflection/registry just returns null / missing entries at runtime.
