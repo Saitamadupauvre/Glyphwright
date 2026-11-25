@@ -1,4 +1,6 @@
 #pragma once
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -14,12 +16,13 @@
 #include "gw/editor/panels/FolderPanel.hpp"
 #include "gw/editor/panels/PropertiesPanel.hpp"
 #include "gw/editor/panels/ViewportPanel.hpp"
+#include "gw/editor/session/PlayController.hpp"
 
 namespace gw::editor {
 
 class EditorApp {
 public:
-    EditorApp(World& world, const ReflectionRegistry& registry,
+    EditorApp(World& world, const ReflectionRegistry& registry, session::PlayController& playController,
               std::vector<KnownType> knownTypes, std::filesystem::path projectRoot,
               std::vector<KnownType> knownSingletonTypes = {},
               std::filesystem::path rendererLibraryPath = {});
@@ -31,10 +34,17 @@ private:
     ftxui::Component buildViewportComponent();
     ftxui::Component buildPropertiesComponent();
     ftxui::Component buildBottomComponent();
+    void onPlay();
+    void onPause();
+    void onStop();
+    const char* stateLabel() const;
     ftxui::Element renderPanel(const PanelView& view) const;
     ftxui::Element renderRows(const std::vector<PanelRow>& rows) const;
 
     World& _world;
+    session::PlayController& _play;
+    std::atomic<bool> _animating{false};
+    std::chrono::steady_clock::time_point _lastFrame = std::chrono::steady_clock::now();
     EntityListPanel _entityListPanel;
     ViewportPanel _viewportPanel;
     RendererLoader _rendererLoader;

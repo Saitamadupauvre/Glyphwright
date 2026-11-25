@@ -1,7 +1,9 @@
 #include "gw/editor/app/EditorApp.hpp"
 #include <algorithm>
 #include <string_view>
+#include <thread>
 #include <ftxui/component/screen_interactive.hpp>
+#include "gw/DrawBuffer.hpp"
 
 namespace gw::editor {
 
@@ -19,17 +21,60 @@ ftxui::Element decorate(const PanelRow& row) {
 
 } // namespace
 
-EditorApp::EditorApp(World& world, const ReflectionRegistry& registry,
+EditorApp::EditorApp(World& world, const ReflectionRegistry& registry, session::PlayController& playController,
                       std::vector<KnownType> knownTypes, std::filesystem::path projectRoot,
                       std::vector<KnownType> knownSingletonTypes,
                       std::filesystem::path rendererLibraryPath)
     : _world(world),
+      _play(playController),
       _entityListPanel(world),
       _propertiesPanel(world, registry, std::move(knownTypes), std::move(knownSingletonTypes)),
       _folderPanel(std::move(projectRoot)) {
     if (!rendererLibraryPath.empty()) {
-        _rendererLoader.load(rendererLibraryPath, _viewportRect);
+        if (!_rendererLoader.load(rendererLibraryPath, _viewportRect)) {
+            _consolePanel.log("Error: cannot load renderer '" + rendererLibraryPath.string() + "'");
+        }
+    } else {
+        _consolePanel.log("No renderer loaded: pass --renderer <path> to see the scene in the viewport.");
     }
+}
+
+const char* EditorApp::stateLabel() const {
+    switch (_play.state()) {
+        case GameLoop::State::Playing: return "Playing";
+        case GameLoop::State::Paused: return "Paused";
+        case GameLoop::State::Stopped: break;
+    }
+    return "Stopped";
+}
+
+void EditorApp::onPlay() {
+    if (_play.play()) {
+        _animating = true;
+        _consolePanel.log("Play");
+    } else {
+        _consolePanel.log("Error: " + _play.lastError());
+    }
+}
+
+void EditorApp::onPause() {
+    if (_play.state() == GameLoop::State::Playing) {
+        _play.pause();
+        _animating = false;
+        _consolePanel.log("Pause");
+    } else if (_play.state() == GameLoop::State::Paused) {
+        _play.resume();
+        _animating = true;
+        _consolePanel.log("Resume");
+    }
+}
+
+void EditorApp::onStop() {
+    if (_play.state() == GameLoop::State::Stopped) return;
+    _play.stop();
+    _animating = false;
+    _consolePanel.log("Stop: scene restored");
+    if (!_play.lastError().empty()) _consolePanel.log("Error: " + _play.lastError());
 }
 
 ftxui::Element EditorApp::renderRows(const std::vector<PanelRow>& rows) const {
@@ -51,13 +96,27 @@ ftxui::Component EditorApp::buildEntityListComponent() {
     for (const auto& row : _entityListPanel.view().rows) _entityLabels.push_back(row.text);
     auto menu = ftxui::Menu(&_entityLabels, &_selectedEntityIndex);
     return ftxui::Renderer(menu, [this, menu] {
+        _entityLabels.clear();
+        for (const auto& row : _entityListPanel.view().rows) _entityLabels.push_back(row.text);
+        const int count = static_cast<int>(_entityLabels.size());
+        if (_selectedEntityIndex >= count) _selectedEntityIndex = count > 0 ? count - 1 : 0;
         return ftxui::window(ftxui::text(" " + _entityListPanel.view().title + " ") | ftxui::bold,
                              menu->Render() | ftxui::vscroll_indicator | ftxui::frame | ftxui::flex);
     });
 }
 
 ftxui::Component EditorApp::buildViewportComponent() {
-    return ftxui::Renderer([this] {
+    auto play = ftxui::Button("Play (p)", [this] { onPlay(); }, ftxui::ButtonOption::Ascii());
+    auto pause = ftxui::Button("Pause (o)", [this] { onPause(); }, ftxui::ButtonOption::Ascii());
+    auto stop = ftxui::Button("Stop (s)", [this] { onStop(); }, ftxui::ButtonOption::Ascii());
+    auto toolbar = ftxui::Container::Horizontal({play, pause, stop});
+
+    auto view = ftxui::Renderer([this] {
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = std::chrono::duration<float>(now - _lastFrame).count();
+        _lastFrame = now;
+        _play.frame(dt);
+
         const RendererRect rect{0, 0, static_cast<uint32_t>(std::max(0, _viewportBox.x_max - _viewportBox.x_min + 1)),
                                 static_cast<uint32_t>(std::max(0, _viewportBox.y_max - _viewportBox.y_min + 1))};
         if (rect.width != _viewportRect.width || rect.height != _viewportRect.height) {
@@ -65,25 +124,25 @@ ftxui::Component EditorApp::buildViewportComponent() {
             _rendererLoader.setRect(rect);
         }
 
-        if (rect.width > 0 && rect.height > 0) {
-            std::vector<DrawCommand> commands;
-            _world.each<Transform>([&](Entity, Transform& transform) {
-                const float cellX = transform.x + static_cast<float>(rect.width) / 2.0f;
-                const float cellY = transform.y + static_cast<float>(rect.height) / 2.0f;
-                commands.push_back(DrawCommand{DrawCommandKind::FilledRect, cellX, cellY,
-                                               transform.scale_x, transform.scale_y,
-                                               200, 200, 200, 255});
-            });
+        if (rect.width > 0 && rect.height > 0 && _rendererLoader.isLoaded()) {
+            DrawBuffer& buffer = _world.singleton<DrawBuffer>();
+            buffer.translate(static_cast<float>(rect.width) / 2.0f, static_cast<float>(rect.height) / 2.0f);
             _rendererLoader.beginFrame();
-            _rendererLoader.drawBatch(commands.data(), commands.size());
+            _rendererLoader.drawBatch(buffer.data(), buffer.size());
             _rendererLoader.endFrame();
         }
 
         const char* frameText = _rendererLoader.frameText();
-        return ftxui::window(
-                   ftxui::text(" Game ") | ftxui::bold,
-                   _viewportPanel.render(frameText ? frameText : std::string_view{}) | ftxui::flex |
-                       ftxui::reflect(_viewportBox)) |
+        return _viewportPanel.render(frameText ? frameText : std::string_view{}) | ftxui::flex |
+               ftxui::reflect(_viewportBox);
+    });
+
+    auto container = ftxui::Container::Vertical({toolbar, view});
+    return ftxui::Renderer(container, [this, play, pause, stop, view] {
+        auto header = ftxui::hbox({play->Render(), ftxui::text(" "), pause->Render(), ftxui::text(" "),
+                                   stop->Render(), ftxui::filler(), ftxui::text(stateLabel()) | ftxui::bold});
+        return ftxui::window(ftxui::text(" Game ") | ftxui::bold,
+                             ftxui::vbox({header, ftxui::separator(), view->Render() | ftxui::flex})) |
                ftxui::flex;
     });
 }
@@ -138,7 +197,24 @@ void EditorApp::run() {
     auto layout = split(bottom, top, ftxui::Direction::Down, &_bottomPaneHeight);
 
     auto screen = ftxui::ScreenInteractive::Fullscreen();
+    layout |= ftxui::CatchEvent([this](ftxui::Event event) {
+        if (event == ftxui::Event::Character('p')) { onPlay(); return true; }
+        if (event == ftxui::Event::Character('o')) { onPause(); return true; }
+        if (event == ftxui::Event::Character('s')) { onStop(); return true; }
+        return false;
+    });
+
+    std::atomic<bool> running{true};
+    std::thread ticker([&] {
+        while (running) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(33));
+            if (_animating) screen.PostEvent(ftxui::Event::Custom);
+        }
+    });
     screen.Loop(layout);
+    running = false;
+    ticker.join();
+    _play.stop();
 }
 
 } // namespace gw::editor

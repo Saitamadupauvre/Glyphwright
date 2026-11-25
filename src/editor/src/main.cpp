@@ -1,36 +1,29 @@
 #include <iostream>
 #include <typeindex>
 #include <variant>
+#include "gw/Collider2D.hpp"
 #include "gw/Hierarchy.hpp"
 #include "gw/Reflection.hpp"
+#include "gw/Sprite.hpp"
+#include "gw/System.hpp"
 #include "gw/Transform.hpp"
+#include "gw/Velocity.hpp"
 #include "gw/World.hpp"
 #include "gw/editor/app/EditorApp.hpp"
 #include "gw/editor/cli/cli.hpp"
 #include "gw/editor/cli/project_scaffold.hpp"
+#include "gw/editor/session/PlayController.hpp"
+#include "gw/editor/session/Project.hpp"
 
 namespace {
-
-gw::World buildDemoWorld() {
-    gw::World world;
-
-    gw::Entity a = world.createEntity();
-    world.addComponent<gw::Transform>(a, gw::Transform{1.0f, 2.0f, 0.0f, 1.0f, 1.0f});
-
-    gw::Entity b = world.createEntity();
-    world.addComponent<gw::Transform>(b, gw::Transform{5.0f, 5.0f, 90.0f, 2.0f, 2.0f});
-    world.addComponent<gw::Hierarchy>(b, gw::Hierarchy{a});
-
-    gw::Entity c = world.createEntity();
-    world.addComponent<gw::Transform>(c, gw::Transform{-3.0f, 0.0f, 180.0f, 1.0f, 1.0f});
-
-    return world;
-}
 
 std::vector<gw::editor::KnownType> buildKnownTypes() {
     return {
         {std::type_index(typeid(gw::Transform)), "gw::Transform"},
         {std::type_index(typeid(gw::Hierarchy)), "gw::Hierarchy"},
+        {std::type_index(typeid(gw::Sprite)), "gw::Sprite"},
+        {std::type_index(typeid(gw::Velocity)), "gw::Velocity"},
+        {std::type_index(typeid(gw::Collider2D)), "gw::Collider2D"},
     };
 }
 
@@ -45,9 +38,25 @@ int runNew(const gw::editor::cli::NewCommand& command) {
 }
 
 int runOpen(const gw::editor::cli::OpenCommand& command) {
-    gw::World world = buildDemoWorld();
-    gw::editor::EditorApp app(world, gw::ReflectionRegistry::instance(), buildKnownTypes(),
-                               std::filesystem::current_path(), {}, command.rendererLibraryPath);
+    gw::editor::session::ProjectLoadResult loaded = gw::editor::session::load_project(command.projectPath);
+    if (!loaded.ok) {
+        std::cerr << "Error: " << loaded.error << "\n";
+        return 1;
+    }
+
+    gw::World world;
+    gw::ReflectionRegistry& reflection = gw::ReflectionRegistry::instance();
+    gw::editor::session::SceneLoadResult scene = gw::editor::session::load_scene(world, reflection, loaded.project);
+    if (!scene.ok) {
+        std::cerr << "Error: " << scene.error << "\n";
+        return 1;
+    }
+
+    gw::editor::session::PlayController play(world, gw::SystemRegistry::instance(), reflection,
+                                             gw::editor::session::engine_scene_bindings(),
+                                             loaded.project.gameModulePath);
+    gw::editor::EditorApp app(world, reflection, play, buildKnownTypes(), loaded.project.root, {},
+                              command.rendererLibraryPath);
     app.run();
     return 0;
 }
