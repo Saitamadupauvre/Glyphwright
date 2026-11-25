@@ -16,13 +16,18 @@ endif()
 option(GW_BUILD_TESTS "Build Glyphwright unit tests" ON)
 option(GW_BUILD_EDITOR "Build the FTXUI editor" ON)
 
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
 add_subdirectory(src/engine_core)
 add_subdirectory(src/engine_render)
 add_subdirectory(src/engine_stdlib)
 add_subdirectory(renderers)
 
+include(EngineGame)
+
 if(GW_BUILD_EDITOR)
     add_subdirectory(src/editor)
+    add_subdirectory(samples/demo)
 endif()
 
 if(GW_BUILD_TESTS)

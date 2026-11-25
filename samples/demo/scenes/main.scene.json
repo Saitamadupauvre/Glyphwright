@@ -1,0 +1,130 @@
+{
+  "entities": [
+    {
+      "id": 1,
+      "generation": 0,
+      "components": [
+        {
+          "type": "gw::Transform",
+          "fields": {
+            "x": -8,
+            "y": -3,
+            "rotation": 0,
+            "scale_x": 6,
+            "scale_y": 3
+          }
+        },
+        {
+          "type": "gw::Sprite",
+          "fields": {
+            "texture_id": 0,
+            "offset_x": 0,
+            "offset_y": 0,
+            "layer": 0,
+            "color": 4282401023
+          }
+        },
+        {
+          "type": "gw::Velocity",
+          "fields": {
+            "x": 3,
+            "y": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "generation": 0,
+      "components": [
+        {
+          "type": "gw::Transform",
+          "fields": {
+            "x": 4,
+            "y": 2,
+            "rotation": 0,
+            "scale_x": 8,
+            "scale_y": 4
+          }
+        },
+        {
+          "type": "gw::Sprite",
+          "fields": {
+            "texture_id": 0,
+            "offset_x": 0,
+            "offset_y": 0,
+            "layer": 1,
+            "color": 1090470143
+          }
+        },
+        {
+          "type": "gw::Velocity",
+          "fields": {
+            "x": -2,
+            "y": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "generation": 0,
+      "components": [
+        {
+          "type": "gw::Transform",
+          "fields": {
+            "x": 0,
+            "y": 0,
+            "rotation": 0,
+            "scale_x": 4,
+            "scale_y": 2
+          }
+        },
+        {
+          "type": "gw::Sprite",
+          "fields": {
+            "texture_id": 0,
+            "offset_x": 0,
+            "offset_y": 0,
+            "layer": 2,
+            "color": 1082195967
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "generation": 0,
+      "components": [
+        {
+          "type": "gw::Transform",
+          "fields": {
+            "x": -2,
+            "y": 5,
+            "rotation": 0,
+            "scale_x": 3,
+            "scale_y": 3
+          }
+        },
+        {
+          "type": "gw::Sprite",
+          "fields": {
+            "texture_id": 0,
+            "offset_x": 0,
+            "offset_y": 0,
+            "layer": 0,
+            "color": 4294918399
+          }
+        },
+        {
+          "type": "gw::Velocity",
+          "fields": {
+            "x": 0,
+            "y": -2
+          }
+        }
+      ]
+    }
+  ],
+  "singletons": {}
+}
