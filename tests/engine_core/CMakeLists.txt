@@ -7,6 +7,10 @@ target_sources(gw_tests PRIVATE
     test_Reflection.cpp
     test_SystemRegistry.cpp
     test_GameLoop.cpp
+    input/test_KeyChord.cpp
+    input/test_InputActionMap.cpp
+    input/test_InputContextStack.cpp
+    input/test_InputState.cpp
     scene/test_SceneBinary.cpp
     scene/test_SceneJson.cpp
 )
