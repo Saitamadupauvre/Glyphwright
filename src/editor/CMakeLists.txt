@@ -19,6 +19,9 @@ add_library(gw_editor_models STATIC
     src/panels/FolderPanel.cpp
     src/panels/ViewportPanel.cpp
     src/panels/ConsolePanel.cpp
+    src/state/tree_rows.cpp
+    src/state/EditorController.cpp
+    src/state/editor_bindings.cpp
 )
 
 target_include_directories(gw_editor_models PUBLIC include)
