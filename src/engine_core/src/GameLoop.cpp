@@ -54,6 +54,10 @@ void GameLoop::tick(float dt) {
     runPhase(_renderSystems);
 }
 
+void GameLoop::renderFrame() {
+    runPhase(_registry->resolveOrder(Phase::Render));
+}
+
 void GameLoop::runPhase(const std::vector<SystemInfo>& systems) {
     for (const auto& system : systems) {
         system.fn(*_world);

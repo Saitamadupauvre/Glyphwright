@@ -157,3 +157,17 @@ TEST(GameLoop, SystemsExecuteInResolveOrderPerPhase) {
     EXPECT_LT(fixedIt, updateIt);
     EXPECT_LT(updateIt, renderIt);
 }
+
+
+TEST(GameLoopRenderFrame, RunsOnlyRenderPhaseInAnyState) {
+    reset_counters();
+    gw::World world;
+    gw::SystemRegistry registry = make_full_registry();
+    gw::GameLoop loop(world, registry);
+
+    loop.renderFrame();
+    EXPECT_EQ(g_renderCalls, 1);
+    EXPECT_EQ(g_updateCalls, 0);
+    EXPECT_EQ(g_initCalls, 0);
+    EXPECT_EQ(loop.state(), gw::GameLoop::State::Stopped);
+}

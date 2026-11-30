@@ -14,6 +14,10 @@ void SystemRegistry::registerSystem(SystemInfo info) {
     _systems.push_back(std::move(info));
 }
 
+void SystemRegistry::truncate(size_t mark) {
+    if (mark < _systems.size()) _systems.resize(mark);
+}
+
 std::vector<SystemInfo> SystemRegistry::resolveOrder(Phase phase) const {
     std::vector<SystemInfo> phaseSystems;
     for (const auto& s : _systems) {

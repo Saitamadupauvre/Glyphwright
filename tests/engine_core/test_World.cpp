@@ -389,3 +389,65 @@ TEST(World, GetComponentRawRoundTripsWithAddComponent) {
     ASSERT_NE(constRaw, nullptr);
     EXPECT_FLOAT_EQ(static_cast<const Position*>(constRaw)->x, 3.0f);
 }
+
+
+namespace {
+
+struct TrackedSingleton {
+    TrackedSingleton() { ++alive; }
+    ~TrackedSingleton() { --alive; }
+    static inline int alive = 0;
+};
+
+} // namespace
+
+TEST(WorldClear, RemovesEntitiesComponentsAndSingletons) {
+    gw::World world;
+    gw::Entity e = world.createEntity();
+    world.addComponent<int>(e, 5);
+    world.singleton<float>() = 2.0f;
+
+    world.clear();
+    EXPECT_EQ(world.aliveCount(), 0u);
+    EXPECT_FALSE(world.isAlive(e));
+    EXPECT_FALSE(world.hasSingleton<float>());
+    EXPECT_EQ(world.getComponent<int>(e), nullptr);
+}
+
+TEST(WorldClear, RestartsEntityIds) {
+    gw::World world;
+    world.createEntity();
+    world.createEntity();
+    world.clear();
+    EXPECT_EQ(world.createEntity().id, 1u);
+}
+
+TEST(WorldClear, ClearingTwiceAndEmptyIsSafe) {
+    gw::World world;
+    world.clear();
+    world.clear();
+    EXPECT_EQ(world.aliveCount(), 0u);
+}
+
+TEST(WorldSingleton, NonTrivialSingletonIsDestroyedWithWorld) {
+    TrackedSingleton::alive = 0;
+    {
+        gw::World world;
+        world.singleton<TrackedSingleton>();
+        EXPECT_EQ(TrackedSingleton::alive, 1);
+    }
+    EXPECT_EQ(TrackedSingleton::alive, 0);
+}
+
+TEST(WorldSingleton, NonTrivialSingletonIsDestroyedOnRemoveAndClear) {
+    TrackedSingleton::alive = 0;
+    gw::World world;
+    world.singleton<TrackedSingleton>();
+    world.removeSingleton<TrackedSingleton>();
+    EXPECT_EQ(TrackedSingleton::alive, 0);
+
+    world.singleton<TrackedSingleton>();
+    EXPECT_EQ(TrackedSingleton::alive, 1);
+    world.clear();
+    EXPECT_EQ(TrackedSingleton::alive, 0);
+}

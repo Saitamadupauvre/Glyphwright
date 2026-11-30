@@ -1,4 +1,12 @@
 target_sources(gw_tests PRIVATE
+    cli/test_Cli.cpp
+    cli/test_ProjectScaffold.cpp
+    session/test_Project.cpp
+    session/test_PlayController.cpp
+    session/test_default_renderer.cpp
+    session/test_GameBuilder.cpp
+    session/test_run_process.cpp
+    session/test_PlayLauncher.cpp
     model/test_EntityListModel.cpp
     model/test_InspectorModel.cpp
     panels/test_EntityListPanel.cpp
@@ -6,4 +14,22 @@ target_sources(gw_tests PRIVATE
     panels/test_FolderPanel.cpp
     panels/test_ViewportPanel.cpp
     panels/test_ConsolePanel.cpp
+)
+
+target_link_libraries(gw_tests PRIVATE gw_editor_cli gw_editor_session)
+
+add_subdirectory(fixtures)
+
+target_compile_definitions(gw_tests PRIVATE
+    GW_SAMPLE_DEMO_DIR="${CMAKE_SOURCE_DIR}/samples/demo"
+)
+
+if(TARGET renderer_chafa)
+    set(expected_default_renderer renderer_chafa)
+else()
+    set(expected_default_renderer renderer_ascii)
+endif()
+target_compile_definitions(gw_tests PRIVATE
+    GW_TEST_DEFAULT_RENDERER_FILE="$<TARGET_FILE_NAME:${expected_default_renderer}>"
+    GW_TEST_FALLBACK_RENDERER_FILE="$<TARGET_FILE_NAME:renderer_ascii>"
 )

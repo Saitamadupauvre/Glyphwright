@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <tuple>
+#include <type_traits>
 #include <typeindex>
 #include <stdexcept>
 #include <unordered_map>
@@ -15,6 +16,15 @@ namespace gw {
 
 class World {
 public:
+    World() = default;
+    World(const World&) = delete;
+    World& operator=(const World&) = delete;
+    World(World&&) = default;
+    World& operator=(World&&) = delete;
+    ~World();
+
+    void clear();
+
     Entity createEntity();
     void destroyEntity(Entity e);
     bool isAlive(Entity e) const;
@@ -94,6 +104,9 @@ public:
         if (existing != nullptr) return *static_cast<T*>(existing);
         void* slot = it->second.emplace(kSingletonSlot);
         new (slot) T();
+        if constexpr (!std::is_trivially_destructible_v<T>) {
+            _singletonDestructors[key] = [](void* p) { static_cast<T*>(p)->~T(); };
+        }
         return *static_cast<T*>(slot);
     }
 
@@ -105,8 +118,7 @@ public:
 
     template <typename T>
     void removeSingleton() {
-        auto it = _singletonPools.find(std::type_index(typeid(T)));
-        if (it != _singletonPools.end()) it->second.remove(kSingletonSlot);
+        removeSingletonRaw(std::type_index(typeid(T)));
     }
 
     void* singletonRaw(std::type_index type, size_t size, size_t align) {
@@ -163,6 +175,9 @@ public:
     }
 
 private:
+    void removeSingletonRaw(std::type_index type);
+    void destroySingletons();
+
     template <typename T>
     void tryAssignPool(ComponentPool*& slot, bool& ok) {
         auto it = _pools.find(std::type_index(typeid(T)));
@@ -193,6 +208,7 @@ private:
     std::vector<uint32_t> _freeIds;
     std::unordered_map<std::type_index, ComponentPool> _pools;
     std::unordered_map<std::type_index, ComponentPool> _singletonPools;
+    std::unordered_map<std::type_index, void (*)(void*)> _singletonDestructors;
 };
 
 } // namespace gw

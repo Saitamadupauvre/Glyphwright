@@ -2,6 +2,42 @@
 
 namespace gw {
 
+World::~World() { destroySingletons(); }
+
+void World::destroySingletons() {
+    for (auto& [type, destroy] : _singletonDestructors) {
+        auto it = _singletonPools.find(type);
+        if (it == _singletonPools.end()) continue;
+        void* slot = it->second.get(kSingletonSlot);
+        if (slot != nullptr) destroy(slot);
+    }
+    _singletonDestructors.clear();
+}
+
+void World::removeSingletonRaw(std::type_index type) {
+    auto it = _singletonPools.find(type);
+    if (it == _singletonPools.end()) return;
+    void* slot = it->second.get(kSingletonSlot);
+    if (slot == nullptr) return;
+    auto dtor = _singletonDestructors.find(type);
+    if (dtor != _singletonDestructors.end()) {
+        dtor->second(slot);
+        _singletonDestructors.erase(dtor);
+    }
+    it->second.remove(kSingletonSlot);
+}
+
+void World::clear() {
+    destroySingletons();
+    _pools.clear();
+    _singletonPools.clear();
+    _nextEntityId = 1;
+    _aliveCount = 0;
+    _generations.assign(1, 0);
+    _alive.assign(1, 0);
+    _freeIds.clear();
+}
+
 Entity World::createEntity() {
     uint32_t id;
     if (!_freeIds.empty()) {
