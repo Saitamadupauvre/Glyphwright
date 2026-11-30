@@ -1,0 +1,10 @@
+{
+  "contexts": {
+    "Game": {
+      "Move.Up": ["z"],
+      "Move.Left": ["q"],
+      "Move.Down": ["s"],
+      "Move.Right": ["d"]
+    }
+  }
+}
