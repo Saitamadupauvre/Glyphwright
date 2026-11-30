@@ -14,6 +14,45 @@ size_t utf8Length(unsigned char lead) {
     return 1;
 }
 
+std::vector<int> parseSgrValues(std::string_view params) {
+    std::vector<int> values{0};
+    for (const char c : params) {
+        if (c == ';') {
+            values.push_back(0);
+        } else if (c >= '0' && c <= '9' && values.back() < 1000) {
+            values.back() = values.back() * 10 + (c - '0');
+        }
+    }
+    return values;
+}
+
+void applySgr(std::string_view params, ViewportCell& style) {
+    const std::vector<int> values = parseSgrValues(params);
+    for (size_t v = 0; v < values.size(); ++v) {
+        const bool isTrueColor = (values[v] == 38 || values[v] == 48) && v + 4 < values.size() && values[v + 1] == 2;
+        if (values[v] == 0) {
+            style.hasColor = false;
+            style.hasBackground = false;
+        } else if (isTrueColor && values[v] == 38) {
+            style.hasColor = true;
+            style.r = static_cast<uint8_t>(values[v + 2]);
+            style.g = static_cast<uint8_t>(values[v + 3]);
+            style.b = static_cast<uint8_t>(values[v + 4]);
+            v += 4;
+        } else if (isTrueColor) {
+            style.hasBackground = true;
+            style.backgroundR = static_cast<uint8_t>(values[v + 2]);
+            style.backgroundG = static_cast<uint8_t>(values[v + 3]);
+            style.backgroundB = static_cast<uint8_t>(values[v + 4]);
+            v += 4;
+        } else if (values[v] == 39) {
+            style.hasColor = false;
+        } else if (values[v] == 49) {
+            style.hasBackground = false;
+        }
+    }
+}
+
 class ViewportFrameNode : public ftxui::Node {
 public:
     explicit ViewportFrameNode(std::vector<std::vector<ViewportCell>> rows) : _rows(std::move(rows)) {}
@@ -39,6 +78,10 @@ public:
                 if (cell.hasColor) {
                     screenCell.foreground_color = ftxui::Color(cell.r, cell.g, cell.b);
                 }
+                if (cell.hasBackground) {
+                    screenCell.background_color =
+                        ftxui::Color(cell.backgroundR, cell.backgroundG, cell.backgroundB);
+                }
             }
         }
     }
@@ -54,8 +97,7 @@ std::vector<std::vector<ViewportCell>> ViewportPanel::parseFrame(std::string_vie
     if (frameText.empty()) return rows;
 
     rows.emplace_back();
-    bool hasColor = false;
-    uint8_t r = 0, g = 0, b = 0;
+    ViewportCell style;
 
     size_t i = 0;
     while (i < frameText.size()) {
@@ -68,45 +110,17 @@ std::vector<std::vector<ViewportCell>> ViewportPanel::parseFrame(std::string_vie
         }
 
         if (c == 0x1b && i + 1 < frameText.size() && frameText[i + 1] == '[') {
-            const size_t end = frameText.find('m', i + 2);
-            if (end == std::string_view::npos) break;
-            const std::string_view params = frameText.substr(i + 2, end - (i + 2));
-
-            std::vector<int> values;
-            size_t start = 0;
-            while (start <= params.size()) {
-                const size_t sep = params.find(';', start);
-                const std::string_view token = params.substr(start, sep == std::string_view::npos ? std::string_view::npos : sep - start);
-                values.push_back(token.empty() ? 0 : std::stoi(std::string(token)));
-                if (sep == std::string_view::npos) break;
-                start = sep + 1;
-            }
-
-            for (size_t v = 0; v < values.size(); ++v) {
-                if (values[v] == 0) {
-                    hasColor = false;
-                } else if (values[v] == 38 && v + 4 < values.size() && values[v + 1] == 2) {
-                    hasColor = true;
-                    r = static_cast<uint8_t>(values[v + 2]);
-                    g = static_cast<uint8_t>(values[v + 3]);
-                    b = static_cast<uint8_t>(values[v + 4]);
-                    v += 4;
-                } else if (values[v] == 39) {
-                    hasColor = false;
-                }
-            }
-
+            size_t end = i + 2;
+            while (end < frameText.size() && (frameText[end] < 0x40 || frameText[end] > 0x7e)) ++end;
+            if (end == frameText.size()) break;
+            if (frameText[end] == 'm') applySgr(frameText.substr(i + 2, end - (i + 2)), style);
             i = end + 1;
             continue;
         }
 
         const size_t length = utf8Length(c);
-        ViewportCell cell;
+        ViewportCell cell = style;
         cell.character = std::string(frameText.substr(i, std::min(length, frameText.size() - i)));
-        cell.hasColor = hasColor;
-        cell.r = r;
-        cell.g = g;
-        cell.b = b;
         rows.back().push_back(std::move(cell));
         i += length;
     }

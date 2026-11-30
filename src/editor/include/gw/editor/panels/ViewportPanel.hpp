@@ -13,6 +13,10 @@ struct ViewportCell {
     uint8_t r = 0;
     uint8_t g = 0;
     uint8_t b = 0;
+    bool hasBackground = false;
+    uint8_t backgroundR = 0;
+    uint8_t backgroundG = 0;
+    uint8_t backgroundB = 0;
 };
 
 class ViewportPanel {
