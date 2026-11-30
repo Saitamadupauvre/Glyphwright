@@ -1,4 +1,6 @@
-option(GW_BUILD_RENDERER_CHAFA "Build the Chafa ASCII/Kitty terminal renderer (requires autoconf, automake, libtool, pkg-config, and libglib2.0-dev on the system)" OFF)
+add_subdirectory(ascii)
+
+option(GW_BUILD_RENDERER_CHAFA "Build the Chafa terminal renderer, the editor default (needs GLib: vcpkg on Windows, libglib2.0-dev elsewhere)" ON)
 
 if(GW_BUILD_RENDERER_CHAFA)
     add_subdirectory(chafa)
