@@ -4,6 +4,7 @@ target_sources(gw_tests PRIVATE
     session/test_Project.cpp
     session/test_PlayController.cpp
     session/test_default_renderer.cpp
+    session/test_ScaffoldedGame.cpp
     model/test_EntityListModel.cpp
     model/test_InspectorModel.cpp
     panels/test_EntityListPanel.cpp
@@ -19,6 +20,13 @@ add_subdirectory(fixtures)
 
 target_compile_definitions(gw_tests PRIVATE
     GW_SAMPLE_DEMO_DIR="${CMAKE_SOURCE_DIR}/samples/demo"
+    GW_TEST_CMAKE_COMMAND="${CMAKE_COMMAND}"
+    GW_TEST_CMAKE_GENERATOR="${CMAKE_GENERATOR}"
+    GW_TEST_CMAKE_GENERATOR_PLATFORM="${CMAKE_GENERATOR_PLATFORM}"
+    GW_TEST_CMAKE_GENERATOR_TOOLSET="${CMAKE_GENERATOR_TOOLSET}"
+    GW_TEST_CMAKE_MAKE_PROGRAM="${CMAKE_MAKE_PROGRAM}"
+    GW_TEST_CXX_COMPILER="${CMAKE_CXX_COMPILER}"
+    GW_TEST_BUILD_CONFIG="$<CONFIG>"
 )
 
 if(TARGET renderer_chafa)

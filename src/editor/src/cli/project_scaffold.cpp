@@ -21,10 +21,26 @@ std::string manifest_json(std::string_view name) {
     return out;
 }
 
-std::string cmake_file(std::string_view name) {
+std::string cmake_quoted(std::string_view value) {
+    std::string out = "\"";
+    for (char c : value) {
+        if (c == '\\') {
+            out += '/';
+            continue;
+        }
+        if (c == '"' || c == '$') out += '\\';
+        out += c;
+    }
+    out += '"';
+    return out;
+}
+
+std::string cmake_file(std::string_view name, std::string_view enginePackageDir) {
     std::string out = "cmake_minimum_required(VERSION 3.27)\nproject(";
     out += name;
-    out += " CXX)\n\nengine_add_game(";
+    out += " CXX)\n\nfind_package(Glyphwright REQUIRED CONFIG";
+    if (!enginePackageDir.empty()) out += " HINTS " + cmake_quoted(enginePackageDir);
+    out += ")\n\nengine_add_game(";
     out += name;
     out += ")\n";
     return out;
@@ -42,7 +58,10 @@ bool is_valid_project_name(std::string_view name) {
     return true;
 }
 
-ScaffoldResult create_project(std::string_view name, const std::filesystem::path& parentPath) {
+std::string_view default_engine_package_dir() { return GW_ENGINE_PACKAGE_DIR; }
+
+ScaffoldResult create_project(std::string_view name, const std::filesystem::path& parentPath,
+                              std::string_view enginePackageDir) {
     ScaffoldResult result;
 
     if (!is_valid_project_name(name)) {
@@ -76,7 +95,7 @@ ScaffoldResult create_project(std::string_view name, const std::filesystem::path
     };
     const FileSpec files[] = {
         {root / kProjectManifestName, manifest_json(name)},
-        {root / "CMakeLists.txt", cmake_file(name)},
+        {root / "CMakeLists.txt", cmake_file(name, enginePackageDir)},
         {root / "scenes" / "main.scene.json", "{\"entities\":[],\"singletons\":{}}\n"},
         {root / "src" / "game_module.cpp", ""},
     };

@@ -70,6 +70,36 @@ TEST_F(ScaffoldTest, ManifestAndCmakeCarryProjectName) {
     EXPECT_NE(read(r.projectRoot / "CMakeLists.txt").find("engine_add_game(demo)"), std::string::npos);
 }
 
+TEST_F(ScaffoldTest, CmakeFindsTheEnginePackageBeforeAddingTheGame) {
+    ScaffoldResult r = create_project("demo", _dir, "/opt/glyphwright/build");
+    ASSERT_TRUE(r.ok) << r.error;
+    const std::string cmake = read(r.projectRoot / "CMakeLists.txt");
+    const size_t find = cmake.find("find_package(Glyphwright REQUIRED CONFIG HINTS \"/opt/glyphwright/build\")");
+    ASSERT_NE(find, std::string::npos) << cmake;
+    EXPECT_LT(find, cmake.find("engine_add_game(demo)"));
+}
+
+TEST_F(ScaffoldTest, EnginePackageHintIsEscapedForCmake) {
+    ScaffoldResult r = create_project("demo", _dir, "C:\\My Engine\\$ENV{X}\\a\"b");
+    ASSERT_TRUE(r.ok) << r.error;
+    const std::string cmake = read(r.projectRoot / "CMakeLists.txt");
+    EXPECT_NE(cmake.find("HINTS \"C:/My Engine/\\$ENV{X}/a\\\"b\")"), std::string::npos) << cmake;
+}
+
+TEST_F(ScaffoldTest, EmptyEnginePackageDirOmitsTheHint) {
+    ScaffoldResult r = create_project("demo", _dir, "");
+    ASSERT_TRUE(r.ok) << r.error;
+    const std::string cmake = read(r.projectRoot / "CMakeLists.txt");
+    EXPECT_NE(cmake.find("find_package(Glyphwright REQUIRED CONFIG)"), std::string::npos) << cmake;
+    EXPECT_EQ(cmake.find("HINTS"), std::string::npos);
+}
+
+TEST(EnginePackageDir, DefaultPointsAtTheExportedBuildTreePackage) {
+    const fs::path dir(default_engine_package_dir());
+    EXPECT_TRUE(fs::is_regular_file(dir / "GlyphwrightConfig.cmake"));
+    EXPECT_TRUE(fs::is_regular_file(dir / "GlyphwrightTargets.cmake"));
+}
+
 TEST_F(ScaffoldTest, CreatesMissingParentDirectories) {
     ScaffoldResult r = create_project("demo", _dir / "a" / "b");
     ASSERT_TRUE(r.ok) << r.error;
