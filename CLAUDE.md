@@ -45,6 +45,12 @@ Golden rule: useful in *any* game → engine. Specific to *this* game → dev co
 - Game project: `engine_add_game()` in a few lines of CMake, `src/components/*.hpp`, `src/systems/*.hpp/.cpp`, `src/game_module.cpp`. Sources via `GLOB_RECURSE` — editor must force full CMake reconfigure (not incremental) on build trigger to avoid glob staleness.
 - Two configs: Edit/Play = `game_logic.so` SHARED lib, Debug/RelWithDebInfo. Export = standalone `player` executable, Release, editor code never linked in.
 
+### Renderers
+
+Chafa is the editor's default renderer; `renderers/ascii` (no dependencies) is the fallback when the Chafa library was not built (`-DGW_BUILD_RENDERER_CHAFA=OFF`). `--renderer <path>` overrides both. Chafa output is forced to truecolor symbols (the viewport only reads text and SGR colors) and each cell is rasterized as 8x8 pixels, otherwise Chafa blurs rectangle edges.
+
+Chafa ships only autotools, so `renderers/chafa/cmake/VendorChafa.cmake` fetches its sources and builds them with our own rules (no SIMD; on MSVC a forced `msvc_compat.h` and a one-macro patch). GLib comes from vcpkg on Windows (`vcpkg.json`, `VCPKG_ROOT` set, configure through a CMake preset; run `cmake --preset windows-vs --fresh` once on an older build directory) and from the system (`libglib2.0-dev`) elsewhere. The first GLib build took 1.6 h on Windows; later configures restore it from the vcpkg binary cache (`%LOCALAPPDATA%/vcpkg/archives`) in seconds. Bumping the `builtin-baseline` or the compiler can trigger a rebuild.
+
 ### engine_core is a shared library
 
 `engine_core` is `SHARED` (`gw_engine_core`) so the editor and the `game_logic` module share one `SystemRegistry`, `ReflectionRegistry` and `World` code. Executables link it normally (no whole-archive) and copy its DLL next to themselves with `gw_copy_runtime_dlls(<target>)`. Game modules must never link `engine_stdlib`/`engine_render` as real libraries (`$<COMPILE_ONLY:...>`), or their registrars would double-register. `PlayController` rolls the registries back (`truncate`) when it unloads the module.
