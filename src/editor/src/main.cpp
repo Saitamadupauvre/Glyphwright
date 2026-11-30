@@ -12,6 +12,7 @@
 #include "gw/editor/app/EditorApp.hpp"
 #include "gw/editor/cli/cli.hpp"
 #include "gw/editor/cli/project_scaffold.hpp"
+#include "gw/editor/session/GameBuilder.hpp"
 #include "gw/editor/session/PlayController.hpp"
 #include "gw/editor/session/Project.hpp"
 #include "gw/editor/session/default_renderer.hpp"
@@ -58,7 +59,10 @@ int runOpen(const gw::editor::cli::OpenCommand& command) {
                                              loaded.project.gameModulePath);
     gw::editor::EditorApp app(world, reflection, play, buildKnownTypes(), loaded.project.root, {},
                               gw::editor::session::resolve_renderer_path(
-                                  command.rendererLibraryPath, gw::editor::session::executable_directory()));
+                                  command.rendererLibraryPath, gw::editor::session::executable_directory()),
+                              [root = loaded.project.root, settings = gw::editor::session::default_build_settings()] {
+                                  return gw::editor::session::build_game(root, settings);
+                              });
     app.run();
     return 0;
 }

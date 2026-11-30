@@ -24,9 +24,10 @@ ftxui::Element decorate(const PanelRow& row) {
 EditorApp::EditorApp(World& world, const ReflectionRegistry& registry, session::PlayController& playController,
                       std::vector<KnownType> knownTypes, std::filesystem::path projectRoot,
                       std::vector<KnownType> knownSingletonTypes,
-                      std::filesystem::path rendererLibraryPath)
+                      std::filesystem::path rendererLibraryPath, session::PlayLauncher::BuildFn gameBuild)
     : _world(world),
       _play(playController),
+      _launcher(playController, std::move(gameBuild)),
       _entityListPanel(world),
       _propertiesPanel(world, registry, std::move(knownTypes), std::move(knownSingletonTypes)),
       _folderPanel(std::move(projectRoot)) {
@@ -40,6 +41,7 @@ EditorApp::EditorApp(World& world, const ReflectionRegistry& registry, session::
 }
 
 const char* EditorApp::stateLabel() const {
+    if (_launcher.building()) return "Building...";
     switch (_play.state()) {
         case GameLoop::State::Playing: return "Playing";
         case GameLoop::State::Paused: return "Paused";
@@ -49,11 +51,38 @@ const char* EditorApp::stateLabel() const {
 }
 
 void EditorApp::onPlay() {
-    if (_play.play()) {
+    if (_launcher.building()) return;
+    const session::LaunchStatus status = _launcher.requestPlay();
+    _building = _launcher.busy();
+    if (status == session::LaunchStatus::Building) _consolePanel.log("Building the game...");
+    reportLaunch(status);
+}
+
+void EditorApp::onBuildPoll() {
+    if (!_launcher.busy()) return;
+    const session::LaunchStatus status = _launcher.poll();
+    _building = _launcher.busy();
+    reportLaunch(status);
+}
+
+void EditorApp::reportLaunch(session::LaunchStatus status) {
+    if (status == session::LaunchStatus::Playing) {
+        _lastFrame = std::chrono::steady_clock::now();
         _animating = true;
         _consolePanel.log("Play");
-    } else {
-        _consolePanel.log("Error: " + _play.lastError());
+    } else if (status == session::LaunchStatus::Failed) {
+        logError(_launcher.lastError());
+    }
+}
+
+void EditorApp::logError(const std::string& message) {
+    std::string_view rest = message;
+    std::string prefix = "Error: ";
+    while (!rest.empty()) {
+        const size_t end = rest.find('\n');
+        _consolePanel.log(prefix + std::string(rest.substr(0, end)));
+        rest = end == std::string_view::npos ? std::string_view{} : rest.substr(end + 1);
+        prefix = "  ";
     }
 }
 
@@ -70,11 +99,15 @@ void EditorApp::onPause() {
 }
 
 void EditorApp::onStop() {
+    if (_launcher.cancel()) {
+        _consolePanel.log("Play cancelled");
+        return;
+    }
     if (_play.state() == GameLoop::State::Stopped) return;
     _play.stop();
     _animating = false;
     _consolePanel.log("Stop: scene restored");
-    if (!_play.lastError().empty()) _consolePanel.log("Error: " + _play.lastError());
+    if (!_play.lastError().empty()) logError(_play.lastError());
 }
 
 ftxui::Element EditorApp::renderRows(const std::vector<PanelRow>& rows) const {
@@ -161,7 +194,9 @@ ftxui::Component EditorApp::buildPropertiesComponent() {
 ftxui::Component EditorApp::buildBottomComponent() {
     auto tabs = ftxui::Toggle(&_bottomTabLabels, &_selectedBottomTab);
 
-    auto console = ftxui::Renderer([this] { return renderRows(_consolePanel.view().rows); });
+    auto console = ftxui::Renderer([this] {
+        return renderRows(_consolePanel.view().rows) | ftxui::focusPositionRelative(0.0f, 1.0f);
+    });
     auto project = ftxui::Renderer([this] { return renderRows(_folderPanel.view().rows); });
     auto content = ftxui::Container::Tab({console, project}, &_selectedBottomTab);
 
@@ -198,6 +233,10 @@ void EditorApp::run() {
 
     auto screen = ftxui::ScreenInteractive::Fullscreen();
     layout |= ftxui::CatchEvent([this](ftxui::Event event) {
+        if (event == ftxui::Event::Custom) {
+            onBuildPoll();
+            return false;
+        }
         if (event == ftxui::Event::Character('p')) { onPlay(); return true; }
         if (event == ftxui::Event::Character('o')) { onPause(); return true; }
         if (event == ftxui::Event::Character('s')) { onStop(); return true; }
@@ -208,12 +247,13 @@ void EditorApp::run() {
     std::thread ticker([&] {
         while (running) {
             std::this_thread::sleep_for(std::chrono::milliseconds(33));
-            if (_animating) screen.PostEvent(ftxui::Event::Custom);
+            if (_animating || _building) screen.PostEvent(ftxui::Event::Custom);
         }
     });
     screen.Loop(layout);
     running = false;
     ticker.join();
+    _launcher.cancel();
     _play.stop();
 }
 

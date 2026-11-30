@@ -28,6 +28,9 @@ target_compile_features(gw_editor_models PUBLIC cxx_std_20)
 add_library(gw_editor_session STATIC
     src/session/Project.cpp
     src/session/PlayController.cpp
+    src/session/PlayLauncher.cpp
+    src/session/GameBuilder.cpp
+    src/session/run_process.cpp
     src/session/default_renderer.cpp
 )
 
@@ -47,6 +50,14 @@ endif()
 target_compile_definitions(gw_editor_session PRIVATE
     GW_DEFAULT_RENDERER_FILE="$<TARGET_FILE_NAME:${default_renderer}>"
     GW_FALLBACK_RENDERER_FILE="$<TARGET_FILE_NAME:renderer_ascii>"
+    GW_ENGINE_PACKAGE_DIR="${PROJECT_BINARY_DIR}"
+    GW_BUILD_CMAKE_COMMAND="${CMAKE_COMMAND}"
+    GW_BUILD_GENERATOR="${CMAKE_GENERATOR}"
+    GW_BUILD_GENERATOR_PLATFORM="${CMAKE_GENERATOR_PLATFORM}"
+    GW_BUILD_GENERATOR_TOOLSET="${CMAKE_GENERATOR_TOOLSET}"
+    GW_BUILD_MAKE_PROGRAM="${CMAKE_MAKE_PROGRAM}"
+    GW_BUILD_CXX_COMPILER="${CMAKE_CXX_COMPILER}"
+    GW_BUILD_CONFIG="$<CONFIG>"
 )
 
 add_library(gw_editor_shell STATIC
