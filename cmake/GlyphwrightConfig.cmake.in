@@ -1,0 +1,2 @@
+include("${CMAKE_CURRENT_LIST_DIR}/GlyphwrightTargets.cmake")
+include("@PROJECT_SOURCE_DIR@/cmake/EngineGame.cmake")

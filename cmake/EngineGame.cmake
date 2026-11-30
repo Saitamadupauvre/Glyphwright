@@ -13,7 +13,11 @@ function(engine_add_game name)
 
     add_library(${name} SHARED ${game_sources} "${entry_source}")
     target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-    target_link_libraries(${name} PRIVATE engine_core $<COMPILE_ONLY:engine_stdlib> $<COMPILE_ONLY:engine_render>)
+    target_link_libraries(${name} PRIVATE
+        Glyphwright::engine_core
+        $<COMPILE_ONLY:Glyphwright::engine_stdlib>
+        $<COMPILE_ONLY:Glyphwright::engine_render>
+    )
     target_compile_features(${name} PRIVATE cxx_std_20)
 
     set_target_properties(${name} PROPERTIES

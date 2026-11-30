@@ -24,6 +24,7 @@ add_subdirectory(src/engine_stdlib)
 add_subdirectory(renderers)
 
 include(EngineGame)
+include(EnginePackage)
 
 if(GW_BUILD_EDITOR)
     add_subdirectory(src/editor)
