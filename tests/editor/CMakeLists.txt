@@ -16,9 +16,11 @@ target_sources(gw_tests PRIVATE
     panels/test_ConsolePanel.cpp
     state/test_EditorController.cpp
     state/test_editor_bindings.cpp
+    app/test_event_key_chord.cpp
+    app/test_border_highlight.cpp
 )
 
-target_link_libraries(gw_tests PRIVATE gw_editor_cli gw_editor_session)
+target_link_libraries(gw_tests PRIVATE gw_editor_cli gw_editor_session gw_editor_shell)
 
 add_subdirectory(fixtures)
 
