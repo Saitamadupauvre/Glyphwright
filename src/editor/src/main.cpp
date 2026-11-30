@@ -14,6 +14,7 @@
 #include "gw/editor/cli/project_scaffold.hpp"
 #include "gw/editor/session/PlayController.hpp"
 #include "gw/editor/session/Project.hpp"
+#include "gw/editor/session/default_renderer.hpp"
 
 namespace {
 
@@ -56,7 +57,8 @@ int runOpen(const gw::editor::cli::OpenCommand& command) {
                                              gw::editor::session::engine_scene_bindings(),
                                              loaded.project.gameModulePath);
     gw::editor::EditorApp app(world, reflection, play, buildKnownTypes(), loaded.project.root, {},
-                              command.rendererLibraryPath);
+                              gw::editor::session::resolve_renderer_path(
+                                  command.rendererLibraryPath, gw::editor::session::executable_directory()));
     app.run();
     return 0;
 }

@@ -28,6 +28,7 @@ target_compile_features(gw_editor_models PUBLIC cxx_std_20)
 add_library(gw_editor_session STATIC
     src/session/Project.cpp
     src/session/PlayController.cpp
+    src/session/default_renderer.cpp
 )
 
 target_include_directories(gw_editor_session PUBLIC include)
@@ -38,6 +39,15 @@ target_link_libraries(gw_editor_session PUBLIC
     $<COMPILE_ONLY:engine_render>
 )
 target_compile_features(gw_editor_session PUBLIC cxx_std_20)
+if(TARGET renderer_chafa)
+    set(default_renderer renderer_chafa)
+else()
+    set(default_renderer renderer_ascii)
+endif()
+target_compile_definitions(gw_editor_session PRIVATE
+    GW_DEFAULT_RENDERER_FILE="$<TARGET_FILE_NAME:${default_renderer}>"
+    GW_FALLBACK_RENDERER_FILE="$<TARGET_FILE_NAME:renderer_ascii>"
+)
 
 add_library(gw_editor_shell STATIC
     src/app/EditorApp.cpp
@@ -77,5 +87,13 @@ target_link_libraries(editor PRIVATE
 )
 
 gw_copy_runtime_dlls(editor)
+
+add_dependencies(editor renderer_ascii)
+add_custom_command(TARGET editor POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        $<TARGET_FILE:renderer_ascii> $<TARGET_FILE_DIR:editor>)
+if(TARGET renderer_chafa)
+    gw_copy_chafa_renderer(editor)
+endif()
 
 target_compile_features(editor PRIVATE cxx_std_20)

@@ -37,7 +37,7 @@ Command parse_new(const std::vector<std::string>& args) {
 Command parse_open(const std::vector<std::string>& args) {
     clap::App app(kProgramName, top_level_description());
     auto& help = app.flag("-h,--help", "show this help message");
-    auto& renderer = app.option<std::string>("-r,--renderer", "path to the renderer dynamic library")
+    auto& renderer = app.option<std::string>("-r,--renderer", "renderer dynamic library (default: Chafa, or ASCII if unavailable)")
                          .default_value("");
     auto& project = app.positional<std::string>("project", "project directory to open").default_value(".");
 
