@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <cstring>
 #include "ChafaRenderer.hpp"
+#include "gw/editor/panels/ViewportPanel.hpp"
 
 TEST(ChafaRenderer, ZeroSizedRectProducesNoFrameText) {
     ChafaRenderer renderer;
@@ -63,4 +64,30 @@ TEST(ChafaRenderer, SerializeDeserializeRoundTripsRect) {
     b.beginFrame();
     b.endFrame();
     EXPECT_NE(b.frameText(), nullptr);
+}
+
+TEST(ChafaRenderer, FilledRectColorsExactlyItsCellsAsSeenByTheViewport) {
+    ChafaRenderer renderer;
+    ASSERT_TRUE(renderer.init(gw::RendererRect{0, 0, 60, 4}));
+    renderer.beginFrame();
+    const gw::DrawCommand command{gw::DrawCommandKind::FilledRect, 2, 1, 40, 2, 255, 0, 0, 255};
+    renderer.drawBatch(&command, 1);
+    const gw::DrawCommand neighbour{gw::DrawCommandKind::FilledRect, 42, 1, 3, 2, 0, 255, 0, 255};
+    renderer.drawBatch(&neighbour, 1);
+    renderer.endFrame();
+
+    const auto rows = gw::editor::ViewportPanel::parseFrame(renderer.frameText());
+    ASSERT_EQ(rows.size(), 4u);
+    for (size_t y = 0; y < rows.size(); ++y) {
+        ASSERT_EQ(rows[y].size(), 60u) << "row " << y;
+        for (size_t x = 0; x < rows[y].size(); ++x) {
+            const gw::editor::ViewportCell& cell = rows[y][x];
+            const bool red = (cell.hasBackground && cell.backgroundR == 255 && cell.backgroundG == 0) ||
+                             (cell.character != " " && cell.hasColor && cell.r == 255 && cell.g == 0);
+            const bool green = (cell.hasBackground && cell.backgroundG == 255 && cell.backgroundR == 0) ||
+                               (cell.character != " " && cell.hasColor && cell.g == 255 && cell.r == 0);
+            EXPECT_EQ(red, y >= 1 && y < 3 && x >= 2 && x < 42) << "cell " << x << "," << y;
+            EXPECT_EQ(green, y >= 1 && y < 3 && x >= 42 && x < 45) << "cell " << x << "," << y;
+        }
+    }
 }

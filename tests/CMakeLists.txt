@@ -18,6 +18,9 @@ target_link_libraries(gw_tests PRIVATE
 )
 
 gw_copy_runtime_dlls(gw_tests)
+if(TARGET renderer_chafa AND GW_BUILD_EDITOR)
+    gw_copy_chafa_renderer(gw_tests)
+endif()
 
 add_subdirectory(engine_core)
 add_subdirectory(engine_render)
