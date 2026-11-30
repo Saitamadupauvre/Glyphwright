@@ -66,6 +66,14 @@ int run_logged(std::string command, const fs::path& log) {
     return std::system(command.c_str());
 }
 
+std::string with_engine_at(const std::string& packageDir) {
+    return shell_quoted(GW_TEST_CMAKE_COMMAND) + " -E env " + shell_quoted("Glyphwright_DIR=" + packageDir) + " ";
+}
+
+std::string without_engine_location() {
+    return shell_quoted(GW_TEST_CMAKE_COMMAND) + " -E env --unset=Glyphwright_DIR --unset=Glyphwright_ROOT ";
+}
+
 std::string configure_command(const fs::path& projectRoot) {
     std::string command = shell_quoted(GW_TEST_CMAKE_COMMAND) + " -S " + shell_quoted(projectRoot.string()) + " -B " +
                           shell_quoted((projectRoot / "build" / "cmake").string()) + " -G " +
@@ -112,7 +120,9 @@ TEST_F(ScaffoldedGameTest, OutOfTreeProjectBuildsAndPlays) {
     ASSERT_TRUE(created.ok) << created.error;
     const fs::path modulePath = default_game_module_path(created.projectRoot);
 
-    ASSERT_EQ(run_logged(configure_command(created.projectRoot), _log), 0) << read_text(_log);
+    const std::string configure = with_engine_at(GW_TEST_ENGINE_PACKAGE_DIR) + configure_command(created.projectRoot);
+
+    ASSERT_EQ(run_logged(configure, _log), 0) << read_text(_log);
     ASSERT_EQ(run_logged(build_command(created.projectRoot), _log), 0) << read_text(_log);
     ASSERT_TRUE(fs::is_regular_file(modulePath)) << read_text(_log);
 
@@ -138,7 +148,7 @@ TEST_F(ScaffoldedGameTest, OutOfTreeProjectBuildsAndPlays) {
     std::ofstream(created.projectRoot / "src" / "components" / "Speed.hpp") << kSpeedComponent;
     std::ofstream(created.projectRoot / "src" / "systems" / "shift_system.cpp") << kShiftSystem;
 
-    ASSERT_EQ(run_logged(configure_command(created.projectRoot), _log), 0) << read_text(_log);
+    ASSERT_EQ(run_logged(configure, _log), 0) << read_text(_log);
     ASSERT_EQ(run_logged(build_command(created.projectRoot), _log), 0) << read_text(_log);
 
     PlayController play(world, systems, reflection, engine_scene_bindings(), loaded.project.gameModulePath);
@@ -153,10 +163,10 @@ TEST_F(ScaffoldedGameTest, OutOfTreeProjectBuildsAndPlays) {
     EXPECT_EQ(reflection.all().size(), typeCount);
 }
 
-TEST_F(ScaffoldedGameTest, ConfigureFailsWhenTheEnginePackageCannotBeFound) {
-    const cli::ScaffoldResult created = cli::create_project("lost", _dir, (_dir / "no engine here").string());
+TEST_F(ScaffoldedGameTest, ConfigureFailsWithoutAnEngineLocation) {
+    const cli::ScaffoldResult created = cli::create_project("lost", _dir);
     ASSERT_TRUE(created.ok) << created.error;
 
-    EXPECT_NE(run_logged(configure_command(created.projectRoot), _log), 0);
+    EXPECT_NE(run_logged(without_engine_location() + configure_command(created.projectRoot), _log), 0);
     EXPECT_NE(read_text(_log).find("Glyphwright"), std::string::npos) << read_text(_log);
 }

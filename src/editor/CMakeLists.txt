@@ -71,7 +71,6 @@ add_library(gw_editor_cli STATIC
 
 target_include_directories(gw_editor_cli PUBLIC include)
 target_link_libraries(gw_editor_cli PUBLIC clap::clap)
-target_compile_definitions(gw_editor_cli PRIVATE GW_ENGINE_PACKAGE_DIR="${PROJECT_BINARY_DIR}")
 target_compile_features(gw_editor_cli PUBLIC cxx_std_20)
 
 add_executable(editor
