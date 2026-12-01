@@ -10,6 +10,8 @@ struct EntityListEntry {
     Entity entity;
     std::string label;
     bool isWorld = false;
+    int depth = 0;
+    bool hasChildren = false;
 };
 
 std::vector<EntityListEntry> buildEntityList(const World& world);

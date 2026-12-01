@@ -1,8 +1,10 @@
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include "gw/Entity.hpp"
 #include "gw/GameLoop.hpp"
 
@@ -12,7 +14,7 @@ enum class PanelId { Entities, Game, Properties, Bottom };
 
 enum class BottomTab { Console, Project };
 
-enum class Overlay { None, Palette, AddComponent, Editing, ConfirmQuit };
+enum class Overlay { None, Palette, AddComponent, SetParent, Editing, ConfirmQuit };
 
 enum class CaptureMode { None, Capture, Command };
 
@@ -38,6 +40,7 @@ struct EditorState {
     bool consoleFollow = true;
     std::set<std::string> toggledProperties;
     std::set<std::string> toggledProject;
+    std::set<std::pair<uint32_t, uint32_t>> collapsedEntities;
 
     std::string paletteQuery;
     size_t paletteCursor = 0;

@@ -16,6 +16,7 @@ struct PaletteEntry {
     std::string context;
     std::string action;
     std::string keys;
+    Entity target = kInvalidEntity;
 };
 
 class EditorController {
@@ -35,6 +36,9 @@ public:
     InputContextStack contextStack() const;
 
     std::vector<PaletteEntry> paletteEntries() const;
+
+    std::vector<EntityListEntry> visibleEntities();
+    bool entityExpanded(Entity entity) const;
 
     std::vector<TreeRow> propertyTree();
     std::vector<TreeRow> projectTree();
@@ -63,6 +67,10 @@ private:
     void removeCursorComponent();
     void createEntity();
     void destroySelectedEntity();
+    void createChildEntity();
+    void openParentPicker();
+    void openPicker(Overlay overlay);
+    void moveSelectedSibling(int step);
 
     void moveFocus(std::string_view direction);
     void cycleFocus(int step);
@@ -72,6 +80,8 @@ private:
     void moveEntityCursor(int delta);
     void moveConsoleCursor(int delta);
     void setExpanded(bool expanded);
+    void setEntityExpanded(bool expanded);
+    void revealSelection();
     void selectEntity(size_t index);
     void restoreSelectionAfterStop();
     void updateCapture();
@@ -82,6 +92,7 @@ private:
     EditorState _state;
     std::optional<size_t> _stoppedSelection;
     std::vector<std::string> _componentChoices;
+    std::vector<ParentChoice> _parentChoices;
 };
 
 } // namespace gw::editor

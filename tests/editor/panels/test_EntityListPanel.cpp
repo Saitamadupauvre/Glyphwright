@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "gw/HierarchyManager.hpp"
 #include "gw/editor/panels/EntityListPanel.hpp"
 
 namespace {
@@ -44,4 +45,16 @@ TEST(EntityListPanel, EntitiesWithComponentsAreListedAfterWorldRow) {
     EXPECT_EQ(panel.entityAt(0), gw::kInvalidEntity);
     EXPECT_EQ(panel.entityAt(1), a);
     EXPECT_EQ(panel.entityAt(2), b);
+}
+
+TEST(EntityListPanel, ReparentingRefreshesTheCachedRows) {
+    gw::World world;
+    const gw::Entity child = world.createEntity();
+    const gw::Entity owner = world.createEntity();
+    gw::editor::EntityListPanel panel(world);
+    ASSERT_EQ(panel.entityAt(1), child);
+
+    ASSERT_TRUE(gw::HierarchyManager(world).setParent(child, owner));
+    EXPECT_EQ(panel.entityAt(1), owner);
+    EXPECT_EQ(panel.view().rows[2].depth, 1);
 }

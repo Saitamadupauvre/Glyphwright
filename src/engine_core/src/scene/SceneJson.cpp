@@ -1,6 +1,7 @@
 #include "gw/scene/SceneJson.hpp"
 #include <cstring>
 #include <sstream>
+#include "gw/HierarchyManager.hpp"
 #include "gw/scene/JsonValue.hpp"
 #include "SceneDetail.hpp"
 
@@ -132,7 +133,7 @@ std::string serialize_scene_json(const World& world, const ReflectionRegistry& r
     std::string out;
     out += "{\"entities\":[";
 
-    std::vector<Entity> entities = world.allEntities();
+    std::vector<Entity> entities = HierarchyManager::depthFirstOrder(world);
     for (size_t i = 0; i < entities.size(); ++i) {
         Entity e = entities[i];
         if (i > 0) out += ',';
@@ -313,6 +314,7 @@ SceneDeserializeResult deserialize_scene_json(World& world, const ReflectionRegi
             applyEntityRemap(dst, *info, remap);
         }
     }
+    HierarchyManager(world).rebuild(newEntities);
 
     const JsonValue* singletonsVal = findMember(*rootObj, "singletons");
     if (singletonsVal != nullptr) {

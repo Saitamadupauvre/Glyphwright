@@ -1,6 +1,8 @@
 #include "gw/editor/commands/scene_commands.hpp"
 #include <algorithm>
 #include <cstring>
+#include "gw/HierarchyManager.hpp"
+#include "gw/WorldTransform.hpp"
 
 namespace gw::editor {
 
@@ -96,15 +98,39 @@ std::string AddComponentCommand::description() const {
 RemoveComponentCommand::RemoveComponentCommand(Entity entity, ComponentType component)
     : _entity(entity), _component(std::move(component)) {}
 
+bool RemoveComponentCommand::removesHierarchy() const {
+    return _component.type == std::type_index(typeid(Hierarchy));
+}
+
 CommandResult RemoveComponentCommand::execute(World& world) {
     if (const void* raw = world.getComponentRaw(_entity, _component.type)) {
         _previous = copy_bytes(raw, _component.size);
+    }
+    if (removesHierarchy()) {
+        _parent = HierarchyManager::parentOf(world, _entity);
+        _nextSibling = HierarchyManager::nextSiblingOf(world, _entity);
+        _children = HierarchyManager::childrenOf(world, _entity);
     }
     return erase_component(world, _entity, _component);
 }
 
 CommandResult RemoveComponentCommand::undo(World& world) {
-    return insert_component(world, _entity, _component, _previous);
+    if (!removesHierarchy()) return insert_component(world, _entity, _component, _previous);
+    const CommandResult inserted = insert_component(world, _entity, _component, _component.defaults);
+    return inserted.ok ? restoreHierarchy(world) : inserted;
+}
+
+CommandResult RemoveComponentCommand::restoreHierarchy(World& world) const {
+    HierarchyManager hierarchy(world);
+    if (_parent != kInvalidEntity && !hierarchy.setParent(_entity, _parent, _nextSibling)) {
+        return CommandResult::failure("cannot restore the parent of " + entity_label(_entity));
+    }
+    for (const Entity child : _children) {
+        if (!hierarchy.setParent(child, _entity)) {
+            return CommandResult::failure("cannot restore the children of " + entity_label(_entity));
+        }
+    }
+    return CommandResult::success();
 }
 
 std::string RemoveComponentCommand::description() const {
@@ -131,33 +157,127 @@ std::string CreateEntityCommand::description() const { return "create " + entity
 DestroyEntityCommand::DestroyEntityCommand(Entity entity, std::vector<ComponentType> knownTypes)
     : _entity(entity), _knownTypes(std::move(knownTypes)) {}
 
-CommandResult DestroyEntityCommand::execute(World& world) {
-    if (!world.isAlive(_entity)) return missing_entity(_entity);
-
-    std::vector<Snapshot> snapshots;
-    for (const std::type_index type : world.componentTypesOf(_entity)) {
+CommandResult DestroyEntityCommand::capture(World& world, Entity entity, EntitySnapshot& out) const {
+    out.entity = entity;
+    for (const std::type_index type : world.componentTypesOf(entity)) {
+        if (type == std::type_index(typeid(WorldTransform))) continue;
         const auto known = std::find_if(_knownTypes.begin(), _knownTypes.end(),
                                         [&](const ComponentType& candidate) { return candidate.type == type; });
         if (known == _knownTypes.end()) {
-            return CommandResult::failure(entity_label(_entity) + " has a component the editor cannot restore");
+            return CommandResult::failure(entity_label(entity) + " has a component the editor cannot restore");
         }
-        snapshots.push_back(Snapshot{*known, copy_bytes(world.getComponentRaw(_entity, type), known->size)});
+        out.components.push_back(Snapshot{*known, copy_bytes(world.getComponentRaw(entity, type), known->size)});
+    }
+    return CommandResult::success();
+}
+
+CommandResult DestroyEntityCommand::execute(World& world) {
+    if (!world.isAlive(_entity)) return missing_entity(_entity);
+
+    std::vector<EntitySnapshot> snapshots;
+    for (const Entity entity : HierarchyManager::subtreeOf(world, _entity)) {
+        EntitySnapshot snapshot;
+        const CommandResult captured = capture(world, entity, snapshot);
+        if (!captured.ok) return captured;
+        snapshots.push_back(std::move(snapshot));
     }
 
     _snapshots = std::move(snapshots);
+    _parent = HierarchyManager::parentOf(world, _entity);
+    _nextSibling = HierarchyManager::nextSiblingOf(world, _entity);
     world.destroyEntity(_entity);
     return CommandResult::success();
 }
 
 CommandResult DestroyEntityCommand::undo(World& world) {
-    if (!world.restoreEntity(_entity)) return CommandResult::failure("cannot restore " + entity_label(_entity));
-    for (const Snapshot& snapshot : _snapshots) {
-        const CommandResult restored = insert_component(world, _entity, snapshot.component, snapshot.bytes);
-        if (!restored.ok) return restored;
+    for (const EntitySnapshot& entry : _snapshots) {
+        if (!world.restoreEntity(entry.entity)) {
+            return CommandResult::failure("cannot restore " + entity_label(entry.entity));
+        }
+        for (const Snapshot& snapshot : entry.components) {
+            const CommandResult restored = insert_component(world, entry.entity, snapshot.component, snapshot.bytes);
+            if (!restored.ok) return restored;
+        }
+    }
+    return reattach(world);
+}
+
+CommandResult DestroyEntityCommand::reattach(World& world) const {
+    if (_parent == kInvalidEntity) return CommandResult::success();
+    if (Hierarchy* root = world.getComponent<Hierarchy>(_entity)) {
+        root->parent = kInvalidEntity;
+        root->prevSibling = kInvalidEntity;
+        root->nextSibling = kInvalidEntity;
+    }
+    if (!HierarchyManager(world).setParent(_entity, _parent, _nextSibling)) {
+        return CommandResult::failure("cannot restore the parent of " + entity_label(_entity));
     }
     return CommandResult::success();
 }
 
 std::string DestroyEntityCommand::description() const { return "destroy " + entity_label(_entity); }
+
+SetParentCommand::SetParentCommand(Entity child, Entity parent, Entity beforeSibling)
+    : _child(child), _parent(parent), _beforeSibling(beforeSibling) {}
+
+CommandResult SetParentCommand::execute(World& world) {
+    if (!world.isAlive(_child)) return missing_entity(_child);
+    HierarchyManager hierarchy(world);
+    if (!hierarchy.canSetParent(_child, _parent, _beforeSibling)) {
+        return CommandResult::failure("cannot move " + entity_label(_child) + " there");
+    }
+
+    _previousParent = HierarchyManager::parentOf(world, _child);
+    _previousNextSibling = HierarchyManager::nextSiblingOf(world, _child);
+    const bool samePlace = _previousParent == _parent &&
+                           (_parent == kInvalidEntity || _previousNextSibling == _beforeSibling);
+    if (samePlace) return CommandResult::unchanged();
+
+    _childHadHierarchy = world.getComponent<Hierarchy>(_child) != nullptr;
+    _parentHadHierarchy = world.getComponent<Hierarchy>(_parent) != nullptr;
+    hierarchy.setParent(_child, _parent, _beforeSibling);
+    return CommandResult::success();
+}
+
+CommandResult SetParentCommand::undo(World& world) {
+    if (!world.isAlive(_child)) return missing_entity(_child);
+    if (!HierarchyManager(world).setParent(_child, _previousParent, _previousNextSibling)) {
+        return CommandResult::failure("cannot move " + entity_label(_child) + " back");
+    }
+    if (!_childHadHierarchy && world.getComponent<Hierarchy>(_child) != nullptr) {
+        world.removeComponent<Hierarchy>(_child);
+    }
+    if (!_parentHadHierarchy && world.getComponent<Hierarchy>(_parent) != nullptr) {
+        world.removeComponent<Hierarchy>(_parent);
+    }
+    return CommandResult::success();
+}
+
+std::string SetParentCommand::description() const {
+    if (_parent == kInvalidEntity) return "unparent " + entity_label(_child);
+    return "move " + entity_label(_child) + " under " + entity_label(_parent);
+}
+
+CreateChildCommand::CreateChildCommand(Entity parent) : _parent(parent) {}
+
+CommandResult CreateChildCommand::execute(World& world) {
+    if (!world.isAlive(_parent)) return missing_entity(_parent);
+    const CommandResult created = _create.execute(world);
+    if (!created.ok) return created;
+    if (!_attach) _attach.emplace(_create.entity(), _parent);
+    const CommandResult attached = _attach->execute(world);
+    if (!attached.ok) _create.undo(world);
+    return attached;
+}
+
+CommandResult CreateChildCommand::undo(World& world) {
+    if (!_attach) return CommandResult::failure("nothing was created under " + entity_label(_parent));
+    const CommandResult detached = _attach->undo(world);
+    return detached.ok ? _create.undo(world) : detached;
+}
+
+std::string CreateChildCommand::description() const {
+    return "create " + entity_label(_create.entity()) + " under " + entity_label(_parent);
+}
 
 } // namespace gw::editor

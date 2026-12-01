@@ -11,6 +11,7 @@
 #include "gw/ComponentPool.hpp"
 #include "gw/ComponentView.hpp"
 #include "gw/Entity.hpp"
+#include "gw/Hierarchy.hpp"
 
 namespace gw {
 
@@ -50,6 +51,7 @@ public:
 
     template <typename T>
     void removeComponent(Entity e) {
+        if constexpr (std::is_same_v<T, Hierarchy>) unlinkHierarchy(e);
         poolFor<T>().remove(e);
     }
 
@@ -165,6 +167,7 @@ public:
     }
 
     void removeComponentRaw(Entity e, std::type_index type) {
+        if (type == std::type_index(typeid(Hierarchy))) unlinkHierarchy(e);
         auto it = _pools.find(type);
         if (it != _pools.end()) it->second.remove(e);
     }
@@ -182,6 +185,10 @@ public:
     }
 
 private:
+    friend class HierarchyManager;
+
+    void unlinkHierarchy(Entity e);
+    void releaseEntity(Entity e);
     void removeSingletonRaw(std::type_index type);
     void destroySingletons();
 

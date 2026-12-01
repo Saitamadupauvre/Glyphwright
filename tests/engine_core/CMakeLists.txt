@@ -1,5 +1,7 @@
 target_sources(gw_tests PRIVATE
     test_Entity.cpp
+    test_HierarchyManager.cpp
+    test_transform_systems.cpp
     test_ComponentPool.cpp
     test_ComponentPoolSparse.cpp
     test_World.cpp

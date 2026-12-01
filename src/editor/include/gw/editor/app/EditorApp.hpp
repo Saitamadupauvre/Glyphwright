@@ -59,6 +59,10 @@ private:
     void removeComponent(Entity entity, const std::string& name) override;
     std::optional<Entity> createEntity() override;
     void destroyEntity(Entity entity) override;
+    std::optional<Entity> createChildEntity(Entity parent) override;
+    std::vector<ParentChoice> parentChoices(Entity entity) override;
+    void setParent(Entity child, Entity parent) override;
+    void moveSibling(Entity entity, int step) override;
     void undo() override;
     void redo() override;
     void saveScene() override;

@@ -207,6 +207,14 @@ std::optional<Entity> EditorApp::createEntity() { return _sceneEditor.createEnti
 
 void EditorApp::destroyEntity(Entity entity) { _sceneEditor.destroyEntity(entity); }
 
+std::optional<Entity> EditorApp::createChildEntity(Entity parent) { return _sceneEditor.createChildEntity(parent); }
+
+std::vector<ParentChoice> EditorApp::parentChoices(Entity entity) { return _sceneEditor.parentChoices(entity); }
+
+void EditorApp::setParent(Entity child, Entity parent) { _sceneEditor.setParent(child, parent); }
+
+void EditorApp::moveSibling(Entity entity, int step) { _sceneEditor.moveSibling(entity, step); }
+
 void EditorApp::undo() { _sceneEditor.undo(); }
 
 void EditorApp::redo() { _sceneEditor.redo(); }
@@ -247,14 +255,19 @@ ftxui::Element EditorApp::renderWindow(PanelId panel, const std::string& title, 
 
 ftxui::Element EditorApp::renderEntities() {
     const EditorState& state = _controller->state();
-    const std::vector<EntityListEntry>& entries = _entityListPanel.entries();
+    const std::vector<EntityListEntry> entries = _controller->visibleEntities();
     const bool focused = state.focusedPanel == PanelId::Entities;
     _entityBoxes.rows.assign(entries.size(), ftxui::Box{});
 
     ftxui::Elements lines;
     for (size_t i = 0; i < entries.size(); ++i) {
         const bool selected = state.selected == entries[i].entity;
-        auto line = ftxui::text((selected ? "> " : "  ") + entries[i].label);
+        const EntityListEntry& entry = entries[i];
+        const char* marker = !entry.hasChildren
+                                 ? "  "
+                                 : (_controller->entityExpanded(entry.entity) ? "\xe2\x96\xbe " : "\xe2\x96\xb8 ");
+        auto line = ftxui::text(std::string(selected ? "> " : "  ") +
+                                std::string(static_cast<size_t>(entry.depth) * 2, ' ') + marker + entry.label);
         lines.push_back(mark_cursor(std::move(line), i == state.entityCursor, focused) |
                         ftxui::reflect(_entityBoxes.rows[i]));
     }
@@ -372,7 +385,9 @@ ftxui::Element EditorApp::renderPalette() {
         lines.push_back(mark_cursor(std::move(line), i == state.paletteCursor, true));
     }
     if (lines.empty()) lines.push_back(ftxui::text("No matching action") | ftxui::dim);
-    const char* title = state.overlay == Overlay::AddComponent ? " Add component " : " Commands ";
+    const char* title = " Commands ";
+    if (state.overlay == Overlay::AddComponent) title = " Add component ";
+    if (state.overlay == Overlay::SetParent) title = " Choose a parent ";
     return ftxui::window(ftxui::text(title) | ftxui::bold,
                          ftxui::vbox({ftxui::text(": " + state.paletteQuery + "_"), ftxui::separator(),
                                       scrollable(std::move(lines))})) |
@@ -381,7 +396,10 @@ ftxui::Element EditorApp::renderPalette() {
 
 ftxui::Element EditorApp::renderOverlay() {
     const EditorState& state = _controller->state();
-    if (state.overlay == Overlay::Palette || state.overlay == Overlay::AddComponent) return renderPalette();
+    if (state.overlay == Overlay::Palette || state.overlay == Overlay::AddComponent ||
+        state.overlay == Overlay::SetParent) {
+        return renderPalette();
+    }
     if (state.overlay == Overlay::Editing) {
         return ftxui::window(ftxui::text(" Editing ") | ftxui::bold, ftxui::text(state.editBuffer + "_")) |
                ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, 40);

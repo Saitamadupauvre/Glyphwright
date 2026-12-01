@@ -1,5 +1,6 @@
 #include "gw/scene/SceneBinary.hpp"
 #include <cstring>
+#include "gw/HierarchyManager.hpp"
 #include "SceneDetail.hpp"
 
 namespace gw {
@@ -36,7 +37,7 @@ std::vector<uint8_t> serialize_scene_binary(const World& world, const Reflection
     writeU32(kMagic);
     writeU32(kVersion);
 
-    std::vector<Entity> entities = world.allEntities();
+    std::vector<Entity> entities = HierarchyManager::depthFirstOrder(world);
     writeU32(static_cast<uint32_t>(entities.size()));
 
     for (Entity e : entities) {
@@ -61,7 +62,13 @@ std::vector<uint8_t> serialize_scene_binary(const World& world, const Reflection
             writeU16(static_cast<uint16_t>(c.binding->name.size()));
             writeRaw(c.binding->name.data(), c.binding->name.size());
             writeU32(static_cast<uint32_t>(c.info->size));
-            writeRaw(c.raw, c.info->size);
+            if (c.binding->type == std::type_index(typeid(Hierarchy))) {
+                Hierarchy stored{};
+                stored.parent = static_cast<const Hierarchy*>(c.raw)->parent;
+                writeRaw(&stored, sizeof(stored));
+            } else {
+                writeRaw(c.raw, c.info->size);
+            }
         }
     }
 
@@ -210,6 +217,7 @@ SceneDeserializeResult deserialize_scene_binary(World& world, const ReflectionRe
             detail::applyEntityRemap(dst, *info, remap);
         }
     }
+    HierarchyManager(world).rebuild(newEntities);
 
     for (const auto& rs : rawSingletons) {
         const TypeInfo* info = registry.find(rs.name);

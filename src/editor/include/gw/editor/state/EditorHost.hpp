@@ -11,6 +11,11 @@
 
 namespace gw::editor {
 
+struct ParentChoice {
+    Entity parent;
+    std::string label;
+};
+
 class EditorHost {
 public:
     virtual ~EditorHost() = default;
@@ -33,6 +38,10 @@ public:
     virtual void removeComponent(Entity entity, const std::string& name) = 0;
     virtual std::optional<Entity> createEntity() = 0;
     virtual void destroyEntity(Entity entity) = 0;
+    virtual std::optional<Entity> createChildEntity(Entity parent) = 0;
+    virtual std::vector<ParentChoice> parentChoices(Entity entity) = 0;
+    virtual void setParent(Entity child, Entity parent) = 0;
+    virtual void moveSibling(Entity entity, int step) = 0;
     virtual void undo() = 0;
     virtual void redo() = 0;
     virtual void saveScene() = 0;

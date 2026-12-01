@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 #include "gw/DrawBuffer.hpp"
 #include "gw/GameLoop.hpp"
+#include "gw/HierarchyManager.hpp"
 #include "gw/Sprite.hpp"
 #include "gw/Transform.hpp"
 #include "gw/World.hpp"
 #include "gw/render_systems.hpp"
+#include "gw/transform_systems.hpp"
 
 namespace {
 
@@ -19,6 +21,7 @@ gw::Entity spawn(gw::World& world, float x, float y, int32_t layer = 0, uint32_t
 }
 
 void runRender(gw::World& world) {
+    gw::update_world_transforms_system(world);
     gw::begin_draw_buffer_system(world);
     gw::render_sprites_system(world);
 }
@@ -102,6 +105,35 @@ TEST(RenderSystems, CommandsAreOrderedByLayerWithStableTies) {
     EXPECT_FLOAT_EQ(buffer[1].x, 4.0f);
     EXPECT_FLOAT_EQ(buffer[2].x, 1.0f);
     EXPECT_FLOAT_EQ(buffer[3].x, 3.0f);
+}
+
+TEST(RenderSystems, SiblingOrderDrivesDrawOrderWithinALayer) {
+    gw::World world;
+    const gw::Entity owner = spawn(world, 0, 0);
+    const gw::Entity first = spawn(world, 1, 0);
+    const gw::Entity second = spawn(world, 2, 0);
+    gw::HierarchyManager hierarchy(world);
+    ASSERT_TRUE(hierarchy.setParent(first, owner));
+    ASSERT_TRUE(hierarchy.setParent(second, owner, first));
+
+    runRender(world);
+    const gw::DrawBuffer& buffer = world.singleton<gw::DrawBuffer>();
+    ASSERT_EQ(buffer.size(), 3u);
+    EXPECT_FLOAT_EQ(buffer[1].x, 2.0f);
+    EXPECT_FLOAT_EQ(buffer[2].x, 1.0f);
+}
+
+TEST(RenderSystems, LayerStillWinsOverTreeOrder) {
+    gw::World world;
+    const gw::Entity owner = spawn(world, 0, 0, 1);
+    const gw::Entity child = spawn(world, 5, 0, 0);
+    ASSERT_TRUE(gw::HierarchyManager(world).setParent(child, owner));
+
+    runRender(world);
+    const gw::DrawBuffer& buffer = world.singleton<gw::DrawBuffer>();
+    ASSERT_EQ(buffer.size(), 2u);
+    EXPECT_FLOAT_EQ(buffer[0].x, 5.0f);
+    EXPECT_FLOAT_EQ(buffer[1].x, 0.0f);
 }
 
 TEST(RenderSystems, RegisteredSystemsRunInOrderThroughGameLoop) {

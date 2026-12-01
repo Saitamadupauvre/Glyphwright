@@ -1,5 +1,7 @@
 add_library(engine_core SHARED
     src/native_components.cpp
+    src/HierarchyManager.cpp
+    src/transform_systems.cpp
     src/GameLoop.cpp
     src/Reflection.cpp
     src/SystemRegistry.cpp

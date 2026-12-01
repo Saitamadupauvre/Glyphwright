@@ -34,6 +34,10 @@ constexpr const char* kDefaultBindings = R"json({"contexts": {
     },
     "Entities": {
         "Entity.Create": ["a"],
+        "Entity.CreateChild": ["A"],
+        "Entity.Reparent": ["m"],
+        "Entity.MoveUp": ["["],
+        "Entity.MoveDown": ["]"],
         "Entity.Delete": ["d", "Delete"],
         "List.Up": ["Up", "k"],
         "List.Down": ["Down", "j"],

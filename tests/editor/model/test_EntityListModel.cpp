@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "gw/HierarchyManager.hpp"
 #include "gw/editor/model/EntityListModel.hpp"
 
 namespace {
@@ -51,4 +52,27 @@ TEST(EntityListModel, EntitiesWithComponentsAreListedAfterWorldRow) {
     EXPECT_EQ(list[2].entity, b);
     EXPECT_EQ(list[2].label, "Entity " + std::to_string(b.id));
     EXPECT_FALSE(list[2].isWorld);
+}
+
+TEST(EntityListModel, ChildrenFollowTheirParentInSiblingOrderWithDepth) {
+    gw::World world;
+    const gw::Entity first = world.createEntity();
+    const gw::Entity second = world.createEntity();
+    const gw::Entity owner = world.createEntity();
+    const gw::Entity leaf = world.createEntity();
+    gw::HierarchyManager hierarchy(world);
+    ASSERT_TRUE(hierarchy.setParent(second, owner));
+    ASSERT_TRUE(hierarchy.setParent(first, owner));
+    ASSERT_TRUE(hierarchy.setParent(leaf, second));
+
+    const auto list = gw::editor::buildEntityList(world);
+    ASSERT_EQ(list.size(), 5u);
+    const std::vector<gw::Entity> expected{owner, second, leaf, first};
+    const std::vector<int> depths{0, 1, 2, 1};
+    const std::vector<bool> parents{true, true, false, false};
+    for (size_t i = 0; i < expected.size(); ++i) {
+        EXPECT_EQ(list[i + 1].entity, expected[i]);
+        EXPECT_EQ(list[i + 1].depth, depths[i]);
+        EXPECT_EQ(list[i + 1].hasChildren, parents[i]);
+    }
 }

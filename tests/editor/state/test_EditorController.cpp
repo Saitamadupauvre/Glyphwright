@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <string>
 #include <vector>
+#include "gw/HierarchyManager.hpp"
 #include "gw/World.hpp"
 #include "gw/editor/model/EntityListCache.hpp"
 #include "gw/editor/state/EditorController.hpp"
@@ -67,6 +68,21 @@ public:
         calls.push_back("destroy:" + std::to_string(entity.id));
         if (!locked) world.destroyEntity(entity);
     }
+    std::optional<gw::Entity> createChildEntity(gw::Entity parent) override {
+        calls.push_back("child@" + std::to_string(parent.id));
+        if (locked) return std::nullopt;
+        const gw::Entity created = world.createEntity();
+        gw::HierarchyManager(world).setParent(created, parent);
+        return created;
+    }
+    std::vector<ParentChoice> parentChoices(gw::Entity) override { return parents; }
+    void setParent(gw::Entity child, gw::Entity parent) override {
+        calls.push_back("parent:" + std::to_string(child.id) + "->" + std::to_string(parent.id));
+        if (!locked) gw::HierarchyManager(world).setParent(child, parent);
+    }
+    void moveSibling(gw::Entity entity, int step) override {
+        calls.push_back("move:" + std::to_string(entity.id) + ":" + std::to_string(step));
+    }
     void undo() override { calls.push_back("undo"); }
     void redo() override { calls.push_back("redo"); }
     void saveScene() override { calls.push_back("save"); }
@@ -74,6 +90,7 @@ public:
     std::optional<std::string> editText = "1";
     std::vector<std::string> addable{"gw::Sprite", "gw::Velocity"};
     bool locked = false;
+    std::vector<ParentChoice> parents;
 
     gw::World world;
     EntityListCache cache{world};
@@ -614,4 +631,147 @@ TEST_F(Controller, CtrlZUndoesAndCtrlShiftZRedoes) {
     press(controller, "Ctrl+Z");
     press(controller, "Ctrl+Shift+Z");
     EXPECT_EQ(host.calls, (std::vector<std::string>{"undo", "redo"}));
+}
+
+namespace {
+
+class EntityTree : public ::testing::Test {
+protected:
+    EntityTree() {
+        owner = host.world.createEntity();
+        child = host.world.createEntity();
+        leaf = host.world.createEntity();
+        other = host.world.createEntity();
+        gw::HierarchyManager hierarchy(host.world);
+        hierarchy.setParent(child, owner);
+        hierarchy.setParent(leaf, child);
+    }
+
+    std::vector<gw::Entity> visible() {
+        std::vector<gw::Entity> result;
+        for (const EntityListEntry& entry : controller.visibleEntities()) {
+            if (!entry.isWorld) result.push_back(entry.entity);
+        }
+        return result;
+    }
+
+    void press(const char* chord) { controller.handleKey(*gw::parse_key_chord(chord)); }
+
+    FakeHost host;
+    gw::Entity owner;
+    gw::Entity child;
+    gw::Entity leaf;
+    gw::Entity other;
+    EditorController controller{host, default_editor_bindings()};
+};
+
+} // namespace
+
+TEST_F(EntityTree, TheTreeStartsExpanded) {
+    EXPECT_EQ(visible(), (std::vector<gw::Entity>{owner, child, leaf, other}));
+}
+
+TEST_F(EntityTree, CollapsingHidesTheWholeSubtreeAndExpandingRestoresIt) {
+    controller.clickRow(PanelId::Entities, 1);
+    press("Left");
+    press("Left");
+    EXPECT_EQ(visible(), (std::vector<gw::Entity>{owner, other}));
+    press("Down");
+    EXPECT_EQ(controller.state().selected, other);
+    press("Up");
+    press("Right");
+    EXPECT_EQ(visible(), (std::vector<gw::Entity>{owner, child, leaf, other}));
+}
+
+TEST_F(EntityTree, CollapsingALeafSelectsItsParent) {
+    controller.clickRow(PanelId::Entities, 3);
+    ASSERT_EQ(controller.state().selected, leaf);
+    press("Left");
+    EXPECT_EQ(controller.state().selected, child);
+}
+
+TEST_F(EntityTree, ClickingTheSelectedParentAgainTogglesIt) {
+    controller.clickRow(PanelId::Entities, 1);
+    EXPECT_EQ(visible().size(), 4u);
+    controller.clickRow(PanelId::Entities, 1);
+    EXPECT_EQ(visible().size(), 2u);
+    controller.clickRow(PanelId::Entities, 1);
+    EXPECT_EQ(visible().size(), 4u);
+}
+
+TEST_F(EntityTree, AHiddenSelectionIsRevealed) {
+    controller.clickRow(PanelId::Entities, 4);
+    controller.clickRow(PanelId::Entities, 1);
+    press("Left");
+    controller.clickRow(PanelId::Entities, 2);
+    ASSERT_EQ(controller.state().selected, other);
+
+    ASSERT_TRUE(gw::HierarchyManager(host.world).setParent(other, child));
+    controller.sync();
+    EXPECT_EQ(controller.state().selected, other);
+    EXPECT_EQ(visible(), (std::vector<gw::Entity>{owner, child, leaf, other}));
+}
+
+TEST_F(EntityTree, DeletingACollapsedParentSelectsARemainingRow) {
+    controller.clickRow(PanelId::Entities, 1);
+    press("Left");
+    press("d");
+    EXPECT_EQ(visible(), (std::vector<gw::Entity>{other}));
+    EXPECT_EQ(controller.state().selected, other);
+}
+
+TEST_F(EntityTree, ShiftACreatesASelectedChildEvenUnderACollapsedParent) {
+    controller.clickRow(PanelId::Entities, 1);
+    press("Left");
+    press("A");
+    ASSERT_TRUE(controller.state().selected.has_value());
+    EXPECT_EQ(gw::HierarchyManager::parentOf(host.world, *controller.state().selected), owner);
+    EXPECT_EQ(visible().size(), 5u);
+    EXPECT_EQ(controller.visibleEntities()[controller.state().entityCursor].entity, *controller.state().selected);
+}
+
+TEST_F(EntityTree, TheWorldRowIgnoresHierarchyKeys) {
+    controller.clickRow(PanelId::Entities, 0);
+    host.calls.clear();
+    press("A");
+    press("m");
+    press("[");
+    press("]");
+    EXPECT_TRUE(host.calls.empty());
+    EXPECT_EQ(controller.state().overlay, Overlay::None);
+}
+
+TEST_F(EntityTree, BracketsMoveTheSelectedEntity) {
+    controller.clickRow(PanelId::Entities, 2);
+    host.calls.clear();
+    press("[");
+    press("]");
+    EXPECT_EQ(host.calls, (std::vector<std::string>{"move:2:-1", "move:2:1"}));
+}
+
+TEST_F(EntityTree, ThePickerFiltersByTypingAndAppliesTheChoice) {
+    host.parents = {ParentChoice{gw::kInvalidEntity, "None (top level)"}, ParentChoice{owner, "Entity 1"},
+                    ParentChoice{other, "Entity 4"}};
+    controller.clickRow(PanelId::Entities, 3);
+    press("m");
+    ASSERT_EQ(controller.state().overlay, Overlay::SetParent);
+    EXPECT_EQ(controller.paletteEntries().size(), 3u);
+    press("4");
+    ASSERT_EQ(controller.paletteEntries().size(), 1u);
+    press("Enter");
+    EXPECT_EQ(controller.state().overlay, Overlay::None);
+    EXPECT_EQ(host.calls.back(), "parent:3->4");
+    EXPECT_EQ(controller.state().selected, leaf);
+}
+
+TEST_F(EntityTree, CancellingOrConfirmingAnEmptyPickerChangesNothing) {
+    controller.clickRow(PanelId::Entities, 1);
+    host.calls.clear();
+    press("m");
+    press("Enter");
+    EXPECT_EQ(controller.state().overlay, Overlay::None);
+    press("m");
+    press("Escape");
+    EXPECT_EQ(controller.state().overlay, Overlay::None);
+    EXPECT_TRUE(host.calls.empty());
 }

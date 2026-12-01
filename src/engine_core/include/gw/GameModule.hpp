@@ -9,7 +9,7 @@
 
 namespace gw {
 
-constexpr uint32_t kGameModuleAbiVersion = 2;
+constexpr uint32_t kGameModuleAbiVersion = 3;
 constexpr const char* kGameModuleEntrySymbol = "gw_game_module_abi_version";
 
 using GameModuleAbiFn = uint32_t (*)();
