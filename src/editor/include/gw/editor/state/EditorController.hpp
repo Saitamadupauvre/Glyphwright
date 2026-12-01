@@ -36,6 +36,9 @@ public:
 
     std::vector<PaletteEntry> paletteEntries() const;
 
+    std::vector<EntityListEntry> visibleEntities();
+    bool entityExpanded(Entity entity) const;
+
     std::vector<TreeRow> propertyTree();
     std::vector<TreeRow> projectTree();
 
@@ -72,6 +75,8 @@ private:
     void moveEntityCursor(int delta);
     void moveConsoleCursor(int delta);
     void setExpanded(bool expanded);
+    void setEntityExpanded(bool expanded);
+    void revealSelection();
     void selectEntity(size_t index);
     void restoreSelectionAfterStop();
     void updateCapture();

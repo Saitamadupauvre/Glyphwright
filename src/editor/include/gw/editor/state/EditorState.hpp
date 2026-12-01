@@ -1,8 +1,10 @@
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include "gw/Entity.hpp"
 #include "gw/GameLoop.hpp"
 
@@ -38,6 +40,7 @@ struct EditorState {
     bool consoleFollow = true;
     std::set<std::string> toggledProperties;
     std::set<std::string> toggledProject;
+    std::set<std::pair<uint32_t, uint32_t>> collapsedEntities;
 
     std::string paletteQuery;
     size_t paletteCursor = 0;

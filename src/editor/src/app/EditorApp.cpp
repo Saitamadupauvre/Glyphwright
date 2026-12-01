@@ -247,14 +247,19 @@ ftxui::Element EditorApp::renderWindow(PanelId panel, const std::string& title, 
 
 ftxui::Element EditorApp::renderEntities() {
     const EditorState& state = _controller->state();
-    const std::vector<EntityListEntry>& entries = _entityListPanel.entries();
+    const std::vector<EntityListEntry> entries = _controller->visibleEntities();
     const bool focused = state.focusedPanel == PanelId::Entities;
     _entityBoxes.rows.assign(entries.size(), ftxui::Box{});
 
     ftxui::Elements lines;
     for (size_t i = 0; i < entries.size(); ++i) {
         const bool selected = state.selected == entries[i].entity;
-        auto line = ftxui::text((selected ? "> " : "  ") + entries[i].label);
+        const EntityListEntry& entry = entries[i];
+        const char* marker = !entry.hasChildren
+                                 ? "  "
+                                 : (_controller->entityExpanded(entry.entity) ? "\xe2\x96\xbe " : "\xe2\x96\xb8 ");
+        auto line = ftxui::text(std::string(selected ? "> " : "  ") +
+                                std::string(static_cast<size_t>(entry.depth) * 2, ' ') + marker + entry.label);
         lines.push_back(mark_cursor(std::move(line), i == state.entityCursor, focused) |
                         ftxui::reflect(_entityBoxes.rows[i]));
     }

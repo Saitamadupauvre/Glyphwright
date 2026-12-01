@@ -29,6 +29,8 @@ size_t clamped_index(size_t index, int delta, size_t count) {
     return static_cast<size_t>(std::clamp<long long>(target, 0, static_cast<long long>(count) - 1));
 }
 
+std::pair<uint32_t, uint32_t> collapse_key(Entity entity) { return {entity.id, entity.generation}; }
+
 std::string lowercase(std::string_view text) {
     std::string out(text);
     for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -274,6 +276,60 @@ void EditorController::selectTab(BottomTab tab) {
     _state.bottomTab = tab;
 }
 
+std::vector<EntityListEntry> EditorController::visibleEntities() {
+    std::vector<EntityListEntry> visible;
+    int hiddenBelow = INT_MAX;
+    for (const EntityListEntry& entry : _host.entities()) {
+        if (entry.depth > hiddenBelow) continue;
+        hiddenBelow = entry.hasChildren && !entityExpanded(entry.entity) ? entry.depth : INT_MAX;
+        visible.push_back(entry);
+    }
+    return visible;
+}
+
+bool EditorController::entityExpanded(Entity entity) const {
+    return !_state.collapsedEntities.contains(collapse_key(entity));
+}
+
+void EditorController::revealSelection() {
+    if (!_state.selected) return;
+    const std::vector<EntityListEntry>& entries = _host.entities();
+    const auto found = std::find_if(entries.begin(), entries.end(), [&](const EntityListEntry& entry) {
+        return entry.entity == *_state.selected;
+    });
+    if (found == entries.end()) return;
+    int depth = found->depth;
+    for (auto it = found; depth > 0 && it != entries.begin();) {
+        --it;
+        if (it->depth >= depth) continue;
+        depth = it->depth;
+        _state.collapsedEntities.erase(collapse_key(it->entity));
+    }
+}
+
+void EditorController::setEntityExpanded(bool expanded) {
+    const std::vector<EntityListEntry> entries = visibleEntities();
+    if (_state.entityCursor >= entries.size()) return;
+
+    const EntityListEntry& entry = entries[_state.entityCursor];
+    if (entry.hasChildren && entityExpanded(entry.entity) != expanded) {
+        if (expanded) {
+            _state.collapsedEntities.erase(collapse_key(entry.entity));
+        } else {
+            selectEntity(_state.entityCursor);
+            _state.collapsedEntities.insert(collapse_key(entry.entity));
+        }
+        return;
+    }
+    if (expanded) return;
+    for (size_t parent = _state.entityCursor; parent > 0; --parent) {
+        if (entries[parent - 1].depth < entry.depth) {
+            selectEntity(parent - 1);
+            return;
+        }
+    }
+}
+
 std::vector<TreeRow> EditorController::propertyTree() {
     return flatten_rows(_host.propertyRows(_state.selected), _state.toggledProperties, true);
 }
@@ -300,7 +356,7 @@ void EditorController::moveCursor(PanelId panel, int delta) {
 }
 
 void EditorController::moveEntityCursor(int delta) {
-    const size_t count = _host.entities().size();
+    const size_t count = visibleEntities().size();
     if (count == 0) return;
     const bool resumesAtCursor = !_state.selected && std::abs(delta) == 1;
     selectEntity(clamped_index(_state.entityCursor, resumesAtCursor ? 0 : delta, count));
@@ -315,7 +371,7 @@ void EditorController::moveConsoleCursor(int delta) {
 }
 
 void EditorController::selectEntity(size_t index) {
-    const std::vector<EntityListEntry>& entries = _host.entities();
+    const std::vector<EntityListEntry> entries = visibleEntities();
     if (index >= entries.size()) return;
     if (_state.selected != entries[index].entity) _state.propertiesCursor = 0;
     _state.entityCursor = index;
@@ -323,6 +379,10 @@ void EditorController::selectEntity(size_t index) {
 }
 
 void EditorController::setExpanded(bool expanded) {
+    if (_state.focusedPanel == PanelId::Entities) {
+        setEntityExpanded(expanded);
+        return;
+    }
     const bool inProperties = _state.focusedPanel == PanelId::Properties;
     const bool inProject = _state.focusedPanel == PanelId::Bottom && _state.bottomTab == BottomTab::Project;
     if (!inProperties && !inProject) return;
@@ -350,7 +410,10 @@ void EditorController::clickRow(PanelId panel, size_t index) {
     if (_state.overlay != Overlay::None) return;
     focusPanel(panel);
     if (panel == PanelId::Entities) {
+        const std::vector<EntityListEntry> entries = visibleEntities();
+        const bool again = index < entries.size() && _state.selected == entries[index].entity;
         selectEntity(index);
+        if (again) setEntityExpanded(!entityExpanded(entries[index].entity));
     } else if (panel == PanelId::Properties) {
         const bool again = _state.propertiesCursor == index;
         _state.propertiesCursor = clamped_index(index, 0, propertyTree().size());
@@ -413,7 +476,7 @@ void EditorController::removeCursorComponent() {
 void EditorController::createEntity() {
     const std::optional<Entity> created = _host.createEntity();
     if (!created) return;
-    const std::vector<EntityListEntry>& entries = _host.entities();
+    const std::vector<EntityListEntry> entries = visibleEntities();
     for (size_t i = 0; i < entries.size(); ++i) {
         if (entries[i].entity == *created) selectEntity(i);
     }
@@ -425,7 +488,7 @@ void EditorController::destroySelectedEntity() {
     const size_t cursor = _state.entityCursor;
     _host.destroyEntity(*entity);
     sync();
-    if (!_state.selected) selectEntity(clamped_index(cursor, 0, _host.entities().size()));
+    if (!_state.selected) selectEntity(clamped_index(cursor, 0, visibleEntities().size()));
 }
 
 void EditorController::startEditing(std::string initialText) {
@@ -435,7 +498,7 @@ void EditorController::startEditing(std::string initialText) {
 }
 
 void EditorController::restoreSelectionAfterStop() {
-    const std::vector<EntityListEntry>& entries = _host.entities();
+    const std::vector<EntityListEntry> entries = visibleEntities();
     _state.selected.reset();
     if (_stoppedSelection && *_stoppedSelection < entries.size()) {
         _state.entityCursor = *_stoppedSelection;
@@ -466,7 +529,8 @@ void EditorController::sync() {
     }
     updateCapture();
 
-    const std::vector<EntityListEntry>& entries = _host.entities();
+    revealSelection();
+    const std::vector<EntityListEntry> entries = visibleEntities();
     if (_state.selected) {
         const auto found = std::find_if(entries.begin(), entries.end(), [&](const EntityListEntry& entry) {
             return entry.entity == *_state.selected;

@@ -8,7 +8,7 @@ PanelView EntityListPanel::view() const {
     PanelView view;
     view.title = "Entities";
     for (const auto& entry : _cache.entries()) {
-        view.rows.push_back(PanelRow{entry.label, RowStyle::Normal, 0, {}});
+        view.rows.push_back(PanelRow{entry.label, RowStyle::Normal, entry.depth, {}});
     }
     return view;
 }
