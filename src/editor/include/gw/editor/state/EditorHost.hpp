@@ -27,6 +27,15 @@ public:
     virtual void quit() = 0;
     virtual void pressGameAction(std::string_view action) = 0;
     virtual void commitEdit(const std::string& text) = 0;
+    virtual std::optional<std::string> beginFieldEdit(Entity entity, const RowTarget& target) = 0;
+    virtual std::vector<std::string> addableComponents(Entity entity) = 0;
+    virtual void addComponent(Entity entity, const std::string& name) = 0;
+    virtual void removeComponent(Entity entity, const std::string& name) = 0;
+    virtual std::optional<Entity> createEntity() = 0;
+    virtual void destroyEntity(Entity entity) = 0;
+    virtual void undo() = 0;
+    virtual void redo() = 0;
+    virtual void saveScene() = 0;
 };
 
 } // namespace gw::editor

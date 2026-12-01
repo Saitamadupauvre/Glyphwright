@@ -22,6 +22,7 @@
 #include "gw/editor/session/PlayLauncher.hpp"
 #include "gw/editor/state/EditorController.hpp"
 #include "gw/editor/state/EditorHost.hpp"
+#include "gw/editor/state/SceneEditor.hpp"
 
 namespace gw::editor {
 
@@ -30,7 +31,8 @@ public:
     EditorApp(World& world, const ReflectionRegistry& registry, session::PlayController& playController,
               std::vector<KnownType> knownTypes, std::filesystem::path projectRoot,
               std::vector<KnownType> knownSingletonTypes = {},
-              std::filesystem::path rendererLibraryPath = {}, session::PlayLauncher::BuildFn gameBuild = {});
+              std::filesystem::path rendererLibraryPath = {}, session::PlayLauncher::BuildFn gameBuild = {},
+              std::filesystem::path scenePath = {});
 
     void run();
 
@@ -51,6 +53,15 @@ private:
     void quit() override;
     void pressGameAction(std::string_view action) override;
     void commitEdit(const std::string& text) override;
+    std::optional<std::string> beginFieldEdit(Entity entity, const RowTarget& target) override;
+    std::vector<std::string> addableComponents(Entity entity) override;
+    void addComponent(Entity entity, const std::string& name) override;
+    void removeComponent(Entity entity, const std::string& name) override;
+    std::optional<Entity> createEntity() override;
+    void destroyEntity(Entity entity) override;
+    void undo() override;
+    void redo() override;
+    void saveScene() override;
 
     ftxui::Component buildLayout();
     void advanceGame();
@@ -91,6 +102,7 @@ private:
     PropertiesPanel _propertiesPanel;
     ConsolePanel _consolePanel;
     FolderPanel _folderPanel;
+    SceneEditor _sceneEditor;
     std::vector<PanelRow> _projectRows;
     std::chrono::steady_clock::time_point _projectRowsTime{};
 

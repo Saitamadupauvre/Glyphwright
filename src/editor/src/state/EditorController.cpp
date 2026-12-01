@@ -57,7 +57,7 @@ InputContextStack EditorController::contextStack() const {
         stack.push(panel_context(_state.focusedPanel, _state.bottomTab));
     }
     if (_state.capture == CaptureMode::Capture) stack.push("GameCapture", true);
-    if (_state.overlay == Overlay::Palette) stack.push("Palette", true);
+    if (choosingFromList()) stack.push("Palette", true);
     if (_state.overlay == Overlay::Editing) stack.push("Editing", true);
     if (_state.overlay == Overlay::ConfirmQuit) stack.push("ConfirmQuit", true);
     return stack;
@@ -93,7 +93,7 @@ bool EditorController::handleCapture(const KeyChord& chord) {
 
 bool EditorController::handleOverlayText(const KeyChord& chord) {
     std::string* buffer = nullptr;
-    if (_state.overlay == Overlay::Palette) buffer = &_state.paletteQuery;
+    if (choosingFromList()) buffer = &_state.paletteQuery;
     if (_state.overlay == Overlay::Editing) buffer = &_state.editBuffer;
     if (buffer == nullptr) return _state.overlay != Overlay::None;
 
@@ -104,7 +104,7 @@ bool EditorController::handleOverlayText(const KeyChord& chord) {
     } else {
         return true;
     }
-    if (_state.overlay == Overlay::Palette) _state.paletteCursor = 0;
+    if (choosingFromList()) _state.paletteCursor = 0;
     return true;
 }
 
@@ -130,6 +130,9 @@ void EditorController::executeGlobal(std::string_view action) {
     else if (action == "Play.Start") _host.play();
     else if (action == "Play.Pause") _host.togglePause();
     else if (action == "Play.Stop") _host.stop();
+    else if (action == "History.Undo") _host.undo();
+    else if (action == "History.Redo") _host.redo();
+    else if (action == "Scene.Save") _host.saveScene();
     else if (action == "Panel.Grow") resizeFocused(1);
     else if (action == "Panel.Shrink") resizeFocused(-1);
     else if (action == "App.Quit") _state.overlay = Overlay::ConfirmQuit;
@@ -164,13 +167,28 @@ void EditorController::executePanel(std::string_view action) {
     else if (action == "List.Bottom") moveCursor(panel, kJump);
     else if (action == "List.Expand") setExpanded(true);
     else if (action == "List.Collapse") setExpanded(false);
+    else if (action == "Field.Edit") editField();
+    else if (action == "Component.Add") openComponentPicker();
+    else if (action == "Component.Remove") removeCursorComponent();
+    else if (action == "Entity.Create") createEntity();
+    else if (action == "Entity.Delete") destroySelectedEntity();
     else if (action == "Tabs.Next" || action == "Tabs.Prev")
         selectTab(_state.bottomTab == BottomTab::Console ? BottomTab::Project : BottomTab::Console);
+}
+
+bool EditorController::choosingFromList() const {
+    return _state.overlay == Overlay::Palette || _state.overlay == Overlay::AddComponent;
 }
 
 std::vector<PaletteEntry> EditorController::paletteEntries() const {
     const std::string query = lowercase(_state.paletteQuery);
     std::vector<PaletteEntry> entries;
+    if (_state.overlay == Overlay::AddComponent) {
+        for (const std::string& name : _componentChoices) {
+            if (lowercase(name).find(query) != std::string::npos) entries.push_back(PaletteEntry{"Component", name, {}});
+        }
+        return entries;
+    }
     for (const std::string_view contextName : kPaletteContexts) {
         const InputContextBindings* context = _editorMap.findContext(contextName);
         if (context == nullptr) continue;
@@ -187,10 +205,15 @@ std::vector<PaletteEntry> EditorController::paletteEntries() const {
 
 void EditorController::runPaletteSelection() {
     const std::vector<PaletteEntry> entries = paletteEntries();
+    const bool addingComponent = _state.overlay == Overlay::AddComponent;
     _state.overlay = Overlay::None;
     if (_state.paletteCursor >= entries.size()) return;
 
     const PaletteEntry& entry = entries[_state.paletteCursor];
+    if (addingComponent) {
+        if (const std::optional<Entity> entity = selectedEntity()) _host.addComponent(*entity, entry.action);
+        return;
+    }
     if (entry.context == "Global") {
         executeGlobal(entry.action);
         return;
@@ -350,6 +373,59 @@ void EditorController::scrollPanel(PanelId panel, int delta) {
     if (_state.overlay != Overlay::None) return;
     moveCursor(panel, delta);
     sync();
+}
+
+std::optional<Entity> EditorController::selectedEntity() const {
+    if (!_state.selected || *_state.selected == kInvalidEntity) return std::nullopt;
+    return _state.selected;
+}
+
+std::optional<RowTarget> EditorController::cursorTarget() {
+    const std::vector<TreeRow> rows = propertyTree();
+    if (_state.propertiesCursor >= rows.size()) return std::nullopt;
+    return rows[_state.propertiesCursor].target;
+}
+
+void EditorController::editField() {
+    const std::optional<Entity> entity = selectedEntity();
+    const std::optional<RowTarget> target = cursorTarget();
+    if (!entity || !target || target->field.empty()) return;
+    if (std::optional<std::string> text = _host.beginFieldEdit(*entity, *target)) startEditing(std::move(*text));
+}
+
+void EditorController::openComponentPicker() {
+    const std::optional<Entity> entity = selectedEntity();
+    if (!entity) return;
+    _componentChoices = _host.addableComponents(*entity);
+    _state.overlay = Overlay::AddComponent;
+    _state.paletteQuery.clear();
+    _state.paletteCursor = 0;
+}
+
+void EditorController::removeCursorComponent() {
+    const std::optional<Entity> entity = selectedEntity();
+    const std::optional<RowTarget> target = cursorTarget();
+    if (!entity || !target) return;
+    _host.removeComponent(*entity, target->component);
+    _state.propertiesCursor = clamped_index(_state.propertiesCursor, 0, propertyTree().size());
+}
+
+void EditorController::createEntity() {
+    const std::optional<Entity> created = _host.createEntity();
+    if (!created) return;
+    const std::vector<EntityListEntry>& entries = _host.entities();
+    for (size_t i = 0; i < entries.size(); ++i) {
+        if (entries[i].entity == *created) selectEntity(i);
+    }
+}
+
+void EditorController::destroySelectedEntity() {
+    const std::optional<Entity> entity = selectedEntity();
+    if (!entity) return;
+    const size_t cursor = _state.entityCursor;
+    _host.destroyEntity(*entity);
+    sync();
+    if (!_state.selected) selectEntity(clamped_index(cursor, 0, _host.entities().size()));
 }
 
 void EditorController::startEditing(std::string initialText) {
