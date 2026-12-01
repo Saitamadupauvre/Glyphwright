@@ -4,6 +4,8 @@
 #include <vector>
 #include "gw/Collider2D.hpp"
 #include "gw/Hierarchy.hpp"
+#include "gw/HierarchyManager.hpp"
+#include "gw/WorldTransform.hpp"
 #include "gw/Sprite.hpp"
 #include "gw/Transform.hpp"
 #include "gw/editor/session/Project.hpp"
@@ -249,4 +251,187 @@ TEST_F(Scene, AFailedSaveStaysDirty) {
     EXPECT_FALSE(editor.save());
     EXPECT_TRUE(editor.hasUnsavedChanges());
     EXPECT_EQ(lastLine(), "Error: disk full");
+}
+
+namespace {
+
+class Tree : public Scene {
+protected:
+    Tree() {
+        a = world.createEntity();
+        b = world.createEntity();
+        c = world.createEntity();
+        gw::HierarchyManager hierarchy(world);
+        hierarchy.setParent(a, entity);
+        hierarchy.setParent(b, entity);
+        hierarchy.setParent(c, entity);
+    }
+
+    std::vector<gw::Entity> children(gw::Entity e) const { return gw::HierarchyManager::childrenOf(world, e); }
+
+    gw::Entity a;
+    gw::Entity b;
+    gw::Entity c;
+};
+
+} // namespace
+
+TEST_F(Tree, UndoingAParentDestroyRestoresTheWholeSubtreeInOrder) {
+    const gw::Entity leaf = world.createEntity();
+    gw::HierarchyManager(world).setParent(leaf, b);
+    editor.destroyEntity(entity);
+    EXPECT_EQ(world.aliveCount(), 0u);
+    editor.undo();
+    EXPECT_EQ(world.aliveCount(), 5u);
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, b, c}));
+    EXPECT_EQ(children(b), (std::vector<gw::Entity>{leaf}));
+    EXPECT_FLOAT_EQ(x(), 1.0f);
+    editor.redo();
+    EXPECT_EQ(world.aliveCount(), 0u);
+}
+
+TEST_F(Tree, UndoingAChildDestroyRestoresItsSiblingPosition) {
+    for (const gw::Entity target : {a, b, c}) {
+        editor.destroyEntity(target);
+        editor.undo();
+        EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, b, c}));
+        EXPECT_EQ(world.getComponent<gw::Hierarchy>(entity)->firstChild, a);
+        EXPECT_EQ(world.getComponent<gw::Hierarchy>(entity)->lastChild, c);
+    }
+}
+
+TEST_F(Tree, AnEntityWithACachedWorldTransformCanStillBeDestroyed) {
+    world.addComponent<gw::WorldTransform>(entity, gw::WorldTransform{});
+    editor.destroyEntity(entity);
+    EXPECT_FALSE(world.isAlive(entity));
+    editor.undo();
+    EXPECT_TRUE(world.isAlive(entity));
+}
+
+TEST_F(Tree, RemovingTheHierarchyCanBeUndone) {
+    gw::HierarchyManager(world).setParent(c, b);
+    editor.removeComponent(b, "gw::Hierarchy");
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a}));
+    EXPECT_EQ(gw::HierarchyManager::parentOf(world, c), gw::kInvalidEntity);
+    editor.undo();
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, b}));
+    EXPECT_EQ(children(b), (std::vector<gw::Entity>{c}));
+}
+
+TEST_F(Tree, ReorderingCanBeUndoneAndRedone) {
+    editor.setParent(c, entity, a);
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{c, a, b}));
+    editor.undo();
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, b, c}));
+    editor.redo();
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{c, a, b}));
+}
+
+TEST_F(Tree, UndoingAFirstParentingRemovesTheAddedComponents) {
+    const gw::Entity loose = world.createEntity();
+    const gw::Entity owner = world.createEntity();
+    editor.setParent(loose, owner);
+    EXPECT_EQ(lastLine(), "move Entity 5 under Entity 6");
+    editor.undo();
+    EXPECT_EQ(world.getComponent<gw::Hierarchy>(loose), nullptr);
+    EXPECT_EQ(world.getComponent<gw::Hierarchy>(owner), nullptr);
+}
+
+TEST_F(Tree, UnparentingCanBeUndone) {
+    editor.setParent(b, gw::kInvalidEntity);
+    EXPECT_EQ(lastLine(), "unparent Entity 3");
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, c}));
+    editor.undo();
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, b, c}));
+}
+
+TEST_F(Tree, MovingToTheSamePlaceRecordsNothing) {
+    editor.setParent(a, entity, b);
+    editor.setParent(c, entity);
+    EXPECT_FALSE(editor.hasUnsavedChanges());
+    EXPECT_TRUE(log.empty());
+}
+
+TEST_F(Tree, ACycleIsRejectedAndReported) {
+    editor.setParent(entity, a);
+    EXPECT_EQ(lastLine(), "Error: cannot move Entity 1 there");
+    EXPECT_FALSE(editor.hasUnsavedChanges());
+}
+
+TEST_F(Tree, ReparentingIsRefusedWhileLocked) {
+    locked = true;
+    editor.setParent(b, a);
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, b, c}));
+}
+
+TEST_F(Tree, CreatingAChildAppendsItAndUndoesInOneStep) {
+    const std::optional<gw::Entity> created = editor.createChildEntity(entity);
+    ASSERT_TRUE(created.has_value());
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, b, c, *created}));
+    EXPECT_EQ(lastLine(), "create Entity 5 under Entity 1");
+    editor.undo();
+    EXPECT_FALSE(world.isAlive(*created));
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, b, c}));
+    editor.redo();
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, b, c, *created}));
+}
+
+TEST_F(Tree, UndoingTheFirstChildLeavesALeafWithoutAHierarchy) {
+    const std::optional<gw::Entity> owner = editor.createEntity();
+    ASSERT_TRUE(editor.createChildEntity(*owner).has_value());
+    editor.undo();
+    EXPECT_EQ(world.getComponent<gw::Hierarchy>(*owner), nullptr);
+}
+
+TEST_F(Tree, CreatingAChildOfADeadOrInvalidEntityCreatesNothing) {
+    EXPECT_FALSE(editor.createChildEntity(gw::kInvalidEntity).has_value());
+    EXPECT_FALSE(editor.createChildEntity(gw::Entity{999, 0}).has_value());
+    EXPECT_EQ(world.aliveCount(), 4u);
+    EXPECT_FALSE(editor.hasUnsavedChanges());
+}
+
+TEST_F(Tree, CreatingAChildIsRefusedWhileLocked) {
+    locked = true;
+    EXPECT_FALSE(editor.createChildEntity(entity).has_value());
+    EXPECT_EQ(world.aliveCount(), 4u);
+}
+
+TEST_F(Tree, ParentChoicesExcludeSelfDescendantsAndTheCurrentParent) {
+    gw::HierarchyManager(world).setParent(c, b);
+    const std::vector<ParentChoice> choices = editor.parentChoices(b);
+    ASSERT_EQ(choices.size(), 2u);
+    EXPECT_EQ(choices[0].parent, gw::kInvalidEntity);
+    EXPECT_EQ(choices[0].label, "None (top level)");
+    EXPECT_EQ(choices[1].parent, a);
+    EXPECT_EQ(choices[1].label, "Entity 2");
+}
+
+TEST_F(Tree, ATopLevelEntityIsNotOfferedNoneAndALoneEntityHasNoChoice) {
+    EXPECT_TRUE(editor.parentChoices(entity).empty());
+    EXPECT_TRUE(editor.parentChoices(gw::kInvalidEntity).empty());
+}
+
+TEST_F(Tree, MovingASiblingUpAndDownReordersAndUndoes) {
+    editor.moveSibling(b, -1);
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{b, a, c}));
+    editor.moveSibling(b, 1);
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, b, c}));
+    editor.moveSibling(b, 1);
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, c, b}));
+    editor.undo();
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, b, c}));
+}
+
+TEST_F(Tree, MovingPastEitherEndRecordsNothing) {
+    editor.moveSibling(a, -1);
+    editor.moveSibling(c, 1);
+    editor.moveSibling(b, 0);
+    EXPECT_EQ(children(entity), (std::vector<gw::Entity>{a, b, c}));
+    EXPECT_FALSE(editor.hasUnsavedChanges());
+}
+
+TEST_F(Tree, MovingATopLevelEntityIsReported) {
+    editor.moveSibling(entity, 1);
+    EXPECT_EQ(lastLine(), "Error: only child entities can be reordered");
+    EXPECT_FALSE(editor.hasUnsavedChanges());
 }
