@@ -169,3 +169,54 @@ TEST(WorldRevision, ChangesWhenEntitiesAreCreatedDestroyedOrCleared) {
     world.clear();
     EXPECT_GT(world.revision(), destroyed);
 }
+
+TEST(WorldEntities, RestoreBringsBackADestroyedHandle) {
+    gw::World world;
+    const gw::Entity e = world.createEntity();
+    world.destroyEntity(e);
+    ASSERT_TRUE(world.restoreEntity(e));
+    EXPECT_TRUE(world.isAlive(e));
+    EXPECT_EQ(world.aliveCount(), 1u);
+    EXPECT_NE(world.createEntity().id, e.id);
+}
+
+TEST(WorldEntities, RestoreRejectsInvalidAndOccupiedSlots) {
+    gw::World world;
+    const gw::Entity e = world.createEntity();
+    EXPECT_FALSE(world.restoreEntity(gw::kInvalidEntity));
+    EXPECT_FALSE(world.restoreEntity(e));
+    EXPECT_FALSE(world.restoreEntity(gw::Entity{e.id, e.generation + 1}));
+    EXPECT_EQ(world.aliveCount(), 1u);
+}
+
+TEST(WorldEntities, RestoreBeyondTheEndLeavesTheGapReusable) {
+    gw::World world;
+    ASSERT_TRUE(world.restoreEntity(gw::Entity{4, 2}));
+    EXPECT_FALSE(world.restoreEntity(gw::Entity{4, 2}));
+    std::vector<uint32_t> ids;
+    for (int i = 0; i < 4; ++i) ids.push_back(world.createEntity().id);
+    std::sort(ids.begin(), ids.end());
+    EXPECT_EQ(ids, (std::vector<uint32_t>{1, 2, 3, 5}));
+    EXPECT_TRUE(world.isAlive(gw::Entity{4, 2}));
+}
+
+TEST(WorldEntities, RestoreAdvancesTheRevision) {
+    gw::World world;
+    const gw::Entity e = world.createEntity();
+    world.destroyEntity(e);
+    const uint64_t before = world.revision();
+    world.restoreEntity(e);
+    EXPECT_GT(world.revision(), before);
+}
+
+TEST(WorldEntities, RawRemovalIgnoresMissingComponentsAndStaleHandles) {
+    gw::World world;
+    const gw::Entity e = world.createEntity();
+    world.removeComponentRaw(e, std::type_index(typeid(Tag)));
+    world.addComponent<Tag>(e, Tag{3});
+    world.removeComponentRaw(gw::Entity{e.id, e.generation + 1}, std::type_index(typeid(Tag)));
+    ASSERT_NE(world.getComponent<Tag>(e), nullptr);
+    world.removeComponentRaw(e, std::type_index(typeid(Tag)));
+    world.removeComponentRaw(e, std::type_index(typeid(Tag)));
+    EXPECT_EQ(world.getComponent<Tag>(e), nullptr);
+}

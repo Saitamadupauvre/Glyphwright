@@ -190,3 +190,17 @@ TEST(SampleProject, OpeningDemoShowsItsEntitiesAsDrawCommands) {
     ASSERT_EQ(buffer.size(), 4u);
     EXPECT_EQ(buffer[0].kind, gw::DrawCommandKind::FilledRect);
 }
+
+TEST_F(PlayTest, StopKeepsEntityHandlesAfterEntitiesWereDestroyed) {
+    const gw::Entity removed = spawn(1.0f);
+    const gw::Entity kept = spawn(2.0f);
+    _world.destroyEntity(removed);
+    PlayController play = make({});
+
+    ASSERT_TRUE(play.play());
+    play.stop();
+
+    EXPECT_TRUE(_world.isAlive(kept));
+    EXPECT_FALSE(_world.isAlive(removed));
+    EXPECT_EQ(_world.aliveCount(), 1u);
+}

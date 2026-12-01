@@ -27,6 +27,7 @@ public:
 
     Entity createEntity();
     void destroyEntity(Entity e);
+    bool restoreEntity(Entity e);
     bool isAlive(Entity e) const;
     size_t aliveCount() const { return _aliveCount; }
     uint64_t revision() const { return _revision; }
@@ -161,6 +162,11 @@ public:
             it = _pools.emplace(type, ComponentPool(size, align)).first;
         }
         return it->second.emplace(e);
+    }
+
+    void removeComponentRaw(Entity e, std::type_index type) {
+        auto it = _pools.find(type);
+        if (it != _pools.end()) it->second.remove(e);
     }
 
     void* getComponentRaw(Entity e, std::type_index type) {

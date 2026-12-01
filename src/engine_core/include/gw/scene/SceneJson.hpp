@@ -13,6 +13,7 @@ std::string serialize_scene_json(const World& world, const ReflectionRegistry& r
 
 SceneDeserializeResult deserialize_scene_json(World& world, const ReflectionRegistry& registry,
                                                const std::vector<SceneComponentBinding>& bindings,
-                                               std::string_view json);
+                                               std::string_view json,
+                                               SceneHandles handles = SceneHandles::Renumber);
 
 } // namespace gw

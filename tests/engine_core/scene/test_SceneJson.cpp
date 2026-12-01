@@ -243,3 +243,35 @@ TEST(SceneJson, MissingEntitiesArrayReportsError) {
     EXPECT_FALSE(result.ok);
     ASSERT_FALSE(result.errors.empty());
 }
+
+TEST(SceneJson, PreservedHandlesSurviveARoundTripWithGaps) {
+    gw::World source;
+    const gw::Entity first = source.createEntity();
+    const gw::Entity second = source.createEntity();
+    const gw::Entity third = source.createEntity();
+    source.destroyEntity(second);
+    source.destroyEntity(first);
+    const gw::Entity reused = source.createEntity();
+    source.addComponent<Hierarchy>(third, Hierarchy{reused});
+
+    const std::string json = gw::serialize_scene_json(source, gw::ReflectionRegistry::instance(), testBindings());
+    gw::World target;
+    const auto result = gw::deserialize_scene_json(target, gw::ReflectionRegistry::instance(), testBindings(), json,
+                                                   gw::SceneHandles::Preserve);
+
+    ASSERT_TRUE(result.ok);
+    EXPECT_TRUE(target.isAlive(reused));
+    EXPECT_TRUE(target.isAlive(third));
+    EXPECT_EQ(target.aliveCount(), 2u);
+    ASSERT_NE(target.getComponent<Hierarchy>(third), nullptr);
+    EXPECT_EQ(target.getComponent<Hierarchy>(third)->parent, reused);
+}
+
+TEST(SceneJson, PreservingADuplicateIdReportsAnError) {
+    gw::World world;
+    const auto result = gw::deserialize_scene_json(
+        world, gw::ReflectionRegistry::instance(), testBindings(),
+        R"({"entities":[{"id":1,"generation":0,"components":[]},{"id":1,"generation":0,"components":[]}]})",
+        gw::SceneHandles::Preserve);
+    EXPECT_FALSE(result.ok);
+}

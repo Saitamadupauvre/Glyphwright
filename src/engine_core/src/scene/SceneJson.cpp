@@ -192,7 +192,7 @@ std::string serialize_scene_json(const World& world, const ReflectionRegistry& r
 
 SceneDeserializeResult deserialize_scene_json(World& world, const ReflectionRegistry& registry,
                                                const std::vector<SceneComponentBinding>& bindings,
-                                               std::string_view json) {
+                                               std::string_view json, SceneHandles handles) {
     using namespace detail;
 
     SceneDeserializeResult result;
@@ -225,6 +225,7 @@ SceneDeserializeResult deserialize_scene_json(World& world, const ReflectionRegi
     };
     struct RawEntity {
         uint32_t oldId = 0;
+        uint32_t oldGeneration = 0;
         std::vector<RawComponent> components;
     };
 
@@ -245,6 +246,10 @@ SceneDeserializeResult deserialize_scene_json(World& world, const ReflectionRegi
 
         RawEntity re;
         re.oldId = static_cast<uint32_t>(*idNum);
+        const JsonValue* generationVal = findMember(*eobj, "generation");
+        if (const double* generation = generationVal ? asNumber(*generationVal) : nullptr) {
+            re.oldGeneration = static_cast<uint32_t>(*generation);
+        }
 
         const JsonValue* compsVal = findMember(*eobj, "components");
         const JsonArray* compsArr = compsVal ? asArray(*compsVal) : nullptr;
@@ -279,7 +284,13 @@ SceneDeserializeResult deserialize_scene_json(World& world, const ReflectionRegi
     std::vector<Entity> newEntities;
     newEntities.reserve(rawEntities.size());
     for (const auto& re : rawEntities) {
-        Entity ne = world.createEntity();
+        Entity ne{re.oldId, re.oldGeneration};
+        if (handles == SceneHandles::Renumber) {
+            ne = world.createEntity();
+        } else if (!world.restoreEntity(ne)) {
+            fail("cannot restore entity " + std::to_string(re.oldId));
+            return result;
+        }
         remap[re.oldId] = ne;
         newEntities.push_back(ne);
     }

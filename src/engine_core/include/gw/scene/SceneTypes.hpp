@@ -11,6 +11,8 @@ struct SceneComponentBinding {
     std::string_view name;
 };
 
+enum class SceneHandles { Renumber, Preserve };
+
 struct SceneDeserializeResult {
     bool ok = true;
     std::vector<std::string> errors;
