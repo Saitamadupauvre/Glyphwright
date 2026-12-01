@@ -608,3 +608,10 @@ TEST_F(Controller, HistoryAndSaveKeysWorkFromAnyPanel) {
     for (const char* key : {"u", "U", "Ctrl+R", "w", "Ctrl+S"}) press(controller, key);
     EXPECT_EQ(host.calls, (std::vector<std::string>{"undo", "redo", "redo", "save", "save"}));
 }
+
+TEST_F(Controller, CtrlZUndoesAndCtrlShiftZRedoes) {
+    EditorController& controller = make();
+    press(controller, "Ctrl+Z");
+    press(controller, "Ctrl+Shift+Z");
+    EXPECT_EQ(host.calls, (std::vector<std::string>{"undo", "redo"}));
+}

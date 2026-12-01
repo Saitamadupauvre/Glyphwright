@@ -476,7 +476,7 @@ bool EditorApp::handleEvent(ftxui::Event event) {
     if (event.is_mouse()) return handleMouse(event.mouse());
     const std::optional<KeyChord> chord = key_chord_from_event(event);
     if (!chord) return false;
-    _controller->handleKey(*chord);
+    _controller->handleKey(with_shift_state(*chord, shift_key_held()));
     return true;
 }
 
@@ -486,6 +486,7 @@ void EditorApp::run() {
 
     auto screen = ftxui::ScreenInteractive::Fullscreen();
     screen.ForceHandleCtrlC(false);
+    screen.ForceHandleCtrlZ(false);
     _screen = &screen;
 
     std::atomic<bool> running{true};

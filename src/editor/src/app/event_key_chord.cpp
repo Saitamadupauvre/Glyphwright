@@ -41,4 +41,10 @@ std::optional<KeyChord> key_chord_from_event(const ftxui::Event& event) {
     return std::nullopt;
 }
 
+KeyChord with_shift_state(KeyChord chord, bool shiftHeld) {
+    const bool controlLetter = chord.mods == mod::Ctrl && chord.key >= 'a' && chord.key <= 'z';
+    if (controlLetter && shiftHeld) chord.mods |= mod::Shift;
+    return chord;
+}
+
 } // namespace gw::editor

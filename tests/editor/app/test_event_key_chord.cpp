@@ -31,3 +31,14 @@ TEST(EventKeyChord, NonKeyEventsAreIgnored) {
     EXPECT_FALSE(key_chord_from_event(ftxui::Event::Custom));
     EXPECT_FALSE(key_chord_from_event(ftxui::Event::Mouse("", ftxui::Mouse{})));
 }
+
+TEST(EventKeyChord, HeldShiftOnlyChangesCtrlLetters) {
+    using gw::editor::with_shift_state;
+    const gw::KeyChord undo = *key_chord_from_event(ftxui::Event::CtrlZ);
+    EXPECT_EQ(gw::to_string(with_shift_state(undo, false)), "Ctrl+Z");
+    EXPECT_EQ(gw::to_string(with_shift_state(undo, true)), "Ctrl+Shift+Z");
+    for (const char* text : {"U", ":", "Enter", "Ctrl+Left", "Alt+x"}) {
+        const gw::KeyChord chord = *gw::parse_key_chord(text);
+        EXPECT_EQ(with_shift_state(chord, true), chord) << text;
+    }
+}
