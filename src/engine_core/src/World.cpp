@@ -1,4 +1,5 @@
 #include "gw/World.hpp"
+#include "gw/HierarchyManager.hpp"
 #include <algorithm>
 
 namespace gw {
@@ -80,6 +81,18 @@ bool World::isAlive(Entity e) const {
 
 void World::destroyEntity(Entity e) {
     if (!isAlive(e)) return;
+    const std::vector<Entity> doomed = HierarchyManager::subtreeOf(*this, e);
+    HierarchyManager(*this).detach(e);
+    for (auto it = doomed.rbegin(); it != doomed.rend(); ++it) releaseEntity(*it);
+}
+
+void World::unlinkHierarchy(Entity e) {
+    HierarchyManager hierarchy(*this);
+    hierarchy.detachChildren(e);
+    hierarchy.detach(e);
+}
+
+void World::releaseEntity(Entity e) {
     for (auto& [type, pool] : _pools) {
         pool.remove(e);
     }
