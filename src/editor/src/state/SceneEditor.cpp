@@ -1,5 +1,7 @@
 #include "gw/editor/state/SceneEditor.hpp"
+#include <algorithm>
 #include <utility>
+#include "gw/HierarchyManager.hpp"
 #include "gw/editor/commands/scene_commands.hpp"
 #include "gw/editor/model/field_value.hpp"
 
@@ -92,6 +94,45 @@ void SceneEditor::destroyEntity(Entity entity) {
 void SceneEditor::setParent(Entity child, Entity parent, Entity beforeSibling) {
     if (!editable()) return;
     run(std::make_unique<SetParentCommand>(child, parent, beforeSibling));
+}
+
+std::optional<Entity> SceneEditor::createChildEntity(Entity parent) {
+    if (!editable()) return std::nullopt;
+    auto command = std::make_unique<CreateChildCommand>(parent);
+    const CreateChildCommand* created = command.get();
+    if (!run(std::move(command))) return std::nullopt;
+    return created->entity();
+}
+
+std::vector<ParentChoice> SceneEditor::parentChoices(Entity entity) const {
+    std::vector<ParentChoice> choices;
+    if (!_world.isAlive(entity)) return choices;
+    const Entity current = HierarchyManager::parentOf(_world, entity);
+    if (current != kInvalidEntity) choices.push_back(ParentChoice{kInvalidEntity, "None (top level)"});
+    const HierarchyManager hierarchy(_world);
+    for (const Entity candidate : HierarchyManager::depthFirstOrder(_world)) {
+        if (candidate == current || !hierarchy.canSetParent(entity, candidate)) continue;
+        choices.push_back(ParentChoice{candidate, "Entity " + std::to_string(candidate.id)});
+    }
+    return choices;
+}
+
+void SceneEditor::moveSibling(Entity entity, int step) {
+    if (!editable()) return;
+    const Entity parent = HierarchyManager::parentOf(_world, entity);
+    if (parent == kInvalidEntity) {
+        logError("only child entities can be reordered");
+        return;
+    }
+    const std::vector<Entity> siblings = HierarchyManager::childrenOf(_world, parent);
+    const auto found = std::find(siblings.begin(), siblings.end(), entity);
+    if (found == siblings.end() || step == 0) return;
+    const long long index = found - siblings.begin();
+    const long long count = static_cast<long long>(siblings.size());
+    const long long target = std::clamp<long long>(index + step, 0, count - 1);
+    if (target == index) return;
+    const long long before = target > index ? target + 1 : target;
+    setParent(entity, parent, before < count ? siblings[static_cast<size_t>(before)] : kInvalidEntity);
 }
 
 void SceneEditor::undo() {

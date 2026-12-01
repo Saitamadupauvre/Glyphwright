@@ -8,6 +8,7 @@
 #include "gw/Reflection.hpp"
 #include "gw/World.hpp"
 #include "gw/editor/PanelView.hpp"
+#include "gw/editor/state/EditorHost.hpp"
 #include "gw/editor/commands/CommandStack.hpp"
 #include "gw/editor/commands/ComponentType.hpp"
 
@@ -33,6 +34,9 @@ public:
     std::optional<Entity> createEntity();
     void destroyEntity(Entity entity);
     void setParent(Entity child, Entity parent, Entity beforeSibling = kInvalidEntity);
+    std::optional<Entity> createChildEntity(Entity parent);
+    std::vector<ParentChoice> parentChoices(Entity entity) const;
+    void moveSibling(Entity entity, int step);
 
     void undo();
     void redo();

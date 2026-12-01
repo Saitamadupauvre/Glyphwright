@@ -16,6 +16,7 @@ struct PaletteEntry {
     std::string context;
     std::string action;
     std::string keys;
+    Entity target = kInvalidEntity;
 };
 
 class EditorController {
@@ -66,6 +67,10 @@ private:
     void removeCursorComponent();
     void createEntity();
     void destroySelectedEntity();
+    void createChildEntity();
+    void openParentPicker();
+    void openPicker(Overlay overlay);
+    void moveSelectedSibling(int step);
 
     void moveFocus(std::string_view direction);
     void cycleFocus(int step);
@@ -87,6 +92,7 @@ private:
     EditorState _state;
     std::optional<size_t> _stoppedSelection;
     std::vector<std::string> _componentChoices;
+    std::vector<ParentChoice> _parentChoices;
 };
 
 } // namespace gw::editor

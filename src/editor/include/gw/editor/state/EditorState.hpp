@@ -14,7 +14,7 @@ enum class PanelId { Entities, Game, Properties, Bottom };
 
 enum class BottomTab { Console, Project };
 
-enum class Overlay { None, Palette, AddComponent, Editing, ConfirmQuit };
+enum class Overlay { None, Palette, AddComponent, SetParent, Editing, ConfirmQuit };
 
 enum class CaptureMode { None, Capture, Command };
 

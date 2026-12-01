@@ -207,6 +207,14 @@ std::optional<Entity> EditorApp::createEntity() { return _sceneEditor.createEnti
 
 void EditorApp::destroyEntity(Entity entity) { _sceneEditor.destroyEntity(entity); }
 
+std::optional<Entity> EditorApp::createChildEntity(Entity parent) { return _sceneEditor.createChildEntity(parent); }
+
+std::vector<ParentChoice> EditorApp::parentChoices(Entity entity) { return _sceneEditor.parentChoices(entity); }
+
+void EditorApp::setParent(Entity child, Entity parent) { _sceneEditor.setParent(child, parent); }
+
+void EditorApp::moveSibling(Entity entity, int step) { _sceneEditor.moveSibling(entity, step); }
+
 void EditorApp::undo() { _sceneEditor.undo(); }
 
 void EditorApp::redo() { _sceneEditor.redo(); }
@@ -377,7 +385,9 @@ ftxui::Element EditorApp::renderPalette() {
         lines.push_back(mark_cursor(std::move(line), i == state.paletteCursor, true));
     }
     if (lines.empty()) lines.push_back(ftxui::text("No matching action") | ftxui::dim);
-    const char* title = state.overlay == Overlay::AddComponent ? " Add component " : " Commands ";
+    const char* title = " Commands ";
+    if (state.overlay == Overlay::AddComponent) title = " Add component ";
+    if (state.overlay == Overlay::SetParent) title = " Choose a parent ";
     return ftxui::window(ftxui::text(title) | ftxui::bold,
                          ftxui::vbox({ftxui::text(": " + state.paletteQuery + "_"), ftxui::separator(),
                                       scrollable(std::move(lines))})) |
@@ -386,7 +396,10 @@ ftxui::Element EditorApp::renderPalette() {
 
 ftxui::Element EditorApp::renderOverlay() {
     const EditorState& state = _controller->state();
-    if (state.overlay == Overlay::Palette || state.overlay == Overlay::AddComponent) return renderPalette();
+    if (state.overlay == Overlay::Palette || state.overlay == Overlay::AddComponent ||
+        state.overlay == Overlay::SetParent) {
+        return renderPalette();
+    }
     if (state.overlay == Overlay::Editing) {
         return ftxui::window(ftxui::text(" Editing ") | ftxui::bold, ftxui::text(state.editBuffer + "_")) |
                ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, 40);

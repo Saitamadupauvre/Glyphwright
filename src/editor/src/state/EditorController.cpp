@@ -174,12 +174,17 @@ void EditorController::executePanel(std::string_view action) {
     else if (action == "Component.Remove") removeCursorComponent();
     else if (action == "Entity.Create") createEntity();
     else if (action == "Entity.Delete") destroySelectedEntity();
+    else if (action == "Entity.CreateChild") createChildEntity();
+    else if (action == "Entity.Reparent") openParentPicker();
+    else if (action == "Entity.MoveUp") moveSelectedSibling(-1);
+    else if (action == "Entity.MoveDown") moveSelectedSibling(1);
     else if (action == "Tabs.Next" || action == "Tabs.Prev")
         selectTab(_state.bottomTab == BottomTab::Console ? BottomTab::Project : BottomTab::Console);
 }
 
 bool EditorController::choosingFromList() const {
-    return _state.overlay == Overlay::Palette || _state.overlay == Overlay::AddComponent;
+    return _state.overlay == Overlay::Palette || _state.overlay == Overlay::AddComponent ||
+           _state.overlay == Overlay::SetParent;
 }
 
 std::vector<PaletteEntry> EditorController::paletteEntries() const {
@@ -188,6 +193,13 @@ std::vector<PaletteEntry> EditorController::paletteEntries() const {
     if (_state.overlay == Overlay::AddComponent) {
         for (const std::string& name : _componentChoices) {
             if (lowercase(name).find(query) != std::string::npos) entries.push_back(PaletteEntry{"Component", name, {}});
+        }
+        return entries;
+    }
+    if (_state.overlay == Overlay::SetParent) {
+        for (const ParentChoice& choice : _parentChoices) {
+            if (lowercase(choice.label).find(query) == std::string::npos) continue;
+            entries.push_back(PaletteEntry{"Parent", choice.label, {}, choice.parent});
         }
         return entries;
     }
@@ -208,12 +220,17 @@ std::vector<PaletteEntry> EditorController::paletteEntries() const {
 void EditorController::runPaletteSelection() {
     const std::vector<PaletteEntry> entries = paletteEntries();
     const bool addingComponent = _state.overlay == Overlay::AddComponent;
+    const bool settingParent = _state.overlay == Overlay::SetParent;
     _state.overlay = Overlay::None;
     if (_state.paletteCursor >= entries.size()) return;
 
     const PaletteEntry& entry = entries[_state.paletteCursor];
     if (addingComponent) {
         if (const std::optional<Entity> entity = selectedEntity()) _host.addComponent(*entity, entry.action);
+        return;
+    }
+    if (settingParent) {
+        if (const std::optional<Entity> entity = selectedEntity()) _host.setParent(*entity, entry.target);
         return;
     }
     if (entry.context == "Global") {
@@ -460,9 +477,33 @@ void EditorController::openComponentPicker() {
     const std::optional<Entity> entity = selectedEntity();
     if (!entity) return;
     _componentChoices = _host.addableComponents(*entity);
-    _state.overlay = Overlay::AddComponent;
+    openPicker(Overlay::AddComponent);
+}
+
+void EditorController::openPicker(Overlay overlay) {
+    _state.overlay = overlay;
     _state.paletteQuery.clear();
     _state.paletteCursor = 0;
+}
+
+void EditorController::openParentPicker() {
+    const std::optional<Entity> entity = selectedEntity();
+    if (!entity) return;
+    _parentChoices = _host.parentChoices(*entity);
+    openPicker(Overlay::SetParent);
+}
+
+void EditorController::createChildEntity() {
+    const std::optional<Entity> parent = selectedEntity();
+    if (!parent) return;
+    const std::optional<Entity> created = _host.createChildEntity(*parent);
+    if (!created) return;
+    _state.selected = *created;
+    _state.propertiesCursor = 0;
+}
+
+void EditorController::moveSelectedSibling(int step) {
+    if (const std::optional<Entity> entity = selectedEntity()) _host.moveSibling(*entity, step);
 }
 
 void EditorController::removeCursorComponent() {

@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 #include "gw/Entity.hpp"
@@ -124,6 +125,22 @@ private:
     Entity _previousNextSibling = kInvalidEntity;
     bool _childHadHierarchy = false;
     bool _parentHadHierarchy = false;
+};
+
+class CreateChildCommand : public Command {
+public:
+    explicit CreateChildCommand(Entity parent);
+
+    CommandResult execute(World& world) override;
+    CommandResult undo(World& world) override;
+    std::string description() const override;
+
+    Entity entity() const { return _create.entity(); }
+
+private:
+    Entity _parent;
+    CreateEntityCommand _create;
+    std::optional<SetParentCommand> _attach;
 };
 
 } // namespace gw::editor

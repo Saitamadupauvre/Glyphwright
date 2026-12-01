@@ -258,4 +258,26 @@ std::string SetParentCommand::description() const {
     return "move " + entity_label(_child) + " under " + entity_label(_parent);
 }
 
+CreateChildCommand::CreateChildCommand(Entity parent) : _parent(parent) {}
+
+CommandResult CreateChildCommand::execute(World& world) {
+    if (!world.isAlive(_parent)) return missing_entity(_parent);
+    const CommandResult created = _create.execute(world);
+    if (!created.ok) return created;
+    if (!_attach) _attach.emplace(_create.entity(), _parent);
+    const CommandResult attached = _attach->execute(world);
+    if (!attached.ok) _create.undo(world);
+    return attached;
+}
+
+CommandResult CreateChildCommand::undo(World& world) {
+    if (!_attach) return CommandResult::failure("nothing was created under " + entity_label(_parent));
+    const CommandResult detached = _attach->undo(world);
+    return detached.ok ? _create.undo(world) : detached;
+}
+
+std::string CreateChildCommand::description() const {
+    return "create " + entity_label(_create.entity()) + " under " + entity_label(_parent);
+}
+
 } // namespace gw::editor
