@@ -10,7 +10,7 @@ void append_rows(const std::vector<PanelRow>& rows, const std::set<std::string>&
         const std::string id = parentId + "/" + row.text;
         const bool hasChildren = !row.children.empty();
         const bool expanded = hasChildren && (toggled.contains(id) != expandedByDefault);
-        out.push_back(TreeRow{id, row.text, row.style, depth, hasChildren, expanded});
+        out.push_back(TreeRow{id, row.text, row.style, depth, hasChildren, expanded, row.target});
         if (expanded) append_rows(row.children, toggled, expandedByDefault, id, depth + 1, out);
     }
 }

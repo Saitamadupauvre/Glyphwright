@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@ struct TreeRow {
     int depth = 0;
     bool hasChildren = false;
     bool expanded = false;
+    std::optional<RowTarget> target = std::nullopt;
 };
 
 std::vector<TreeRow> flatten_rows(const std::vector<PanelRow>& rows, const std::set<std::string>& toggled,

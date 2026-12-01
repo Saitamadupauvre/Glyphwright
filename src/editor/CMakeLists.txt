@@ -14,6 +14,10 @@ FetchContent_MakeAvailable(clap)
 add_library(gw_editor_models STATIC
     src/model/EntityListModel.cpp
     src/model/InspectorModel.cpp
+    src/model/field_value.cpp
+    src/commands/CommandStack.cpp
+    src/commands/scene_commands.cpp
+    src/state/SceneEditor.cpp
     src/panels/EntityListPanel.cpp
     src/panels/PropertiesPanel.cpp
     src/panels/FolderPanel.cpp

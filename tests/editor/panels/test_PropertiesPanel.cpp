@@ -77,3 +77,16 @@ TEST(PropertiesPanel, UnknownTypeNotOnEntityIsSkipped) {
                                        {{std::type_index(typeid(gw::Hierarchy)), "gw::Hierarchy"}});
     EXPECT_TRUE(panel.view(e).rows.empty());
 }
+
+TEST(PropertiesPanel, EntityRowsCarryTheirEditTarget) {
+    gw::World world;
+    const gw::Entity e = world.createEntity();
+    world.addComponent<gw::Transform>(e, gw::Transform{});
+    gw::editor::PropertiesPanel panel(world, gw::ReflectionRegistry::instance(), knownTypes());
+
+    const auto view = panel.view(e);
+
+    ASSERT_EQ(view.rows.size(), 1u);
+    EXPECT_EQ(view.rows[0].target, (gw::editor::RowTarget{"gw::Transform", ""}));
+    EXPECT_EQ(view.rows[0].children[1].target, (gw::editor::RowTarget{"gw::Transform", "y"}));
+}
