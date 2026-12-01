@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "gw/HierarchyManager.hpp"
 #include "gw/scene/SceneJson.hpp"
 #include "scene/SceneTestFixtures.hpp"
 
@@ -274,4 +275,59 @@ TEST(SceneJson, PreservingADuplicateIdReportsAnError) {
         R"({"entities":[{"id":1,"generation":0,"components":[]},{"id":1,"generation":0,"components":[]}]})",
         gw::SceneHandles::Preserve);
     EXPECT_FALSE(result.ok);
+}
+
+namespace {
+
+std::vector<gw::SceneComponentBinding> treeBindings() {
+    return {{std::type_index(typeid(gw::Hierarchy)), "gw::Hierarchy"}};
+}
+
+} // namespace
+
+TEST(SceneJson, RoundTripPreservesSiblingOrderAndLinks) {
+    gw::World world;
+    const gw::Entity first = world.createEntity();
+    const gw::Entity second = world.createEntity();
+    const gw::Entity third = world.createEntity();
+    const gw::Entity owner = world.createEntity();
+    gw::HierarchyManager hierarchy(world);
+    ASSERT_TRUE(hierarchy.setParent(third, owner));
+    ASSERT_TRUE(hierarchy.setParent(first, owner));
+    ASSERT_TRUE(hierarchy.setParent(second, owner, first));
+
+    auto& registry = gw::ReflectionRegistry::instance();
+    const auto data = gw::serialize_scene_json(world, registry, treeBindings());
+    gw::World loaded;
+    ASSERT_TRUE(gw::deserialize_scene_json(loaded, registry, treeBindings(), data).ok);
+
+    const std::vector<gw::Entity> order = gw::HierarchyManager::depthFirstOrder(loaded);
+    ASSERT_EQ(order.size(), 4u);
+    EXPECT_EQ(gw::HierarchyManager::childrenOf(loaded, order[0]),
+              (std::vector<gw::Entity>{order[1], order[2], order[3]}));
+    EXPECT_EQ(loaded.getComponent<gw::Hierarchy>(order[0])->lastChild, order[3]);
+    EXPECT_EQ(loaded.getComponent<gw::Hierarchy>(order[2])->prevSibling, order[1]);
+    EXPECT_EQ(gw::serialize_scene_json(loaded, registry, treeBindings()).size(), data.size());
+}
+
+TEST(SceneJson, RoundTripPreservesADeepChain) {
+    gw::World world;
+    gw::HierarchyManager hierarchy(world);
+    gw::Entity tail = world.createEntity();
+    for (int i = 0; i < 200; ++i) {
+        const gw::Entity owner = world.createEntity();
+        ASSERT_TRUE(hierarchy.setParent(tail, owner));
+        tail = owner;
+    }
+
+    auto& registry = gw::ReflectionRegistry::instance();
+    const auto data = gw::serialize_scene_json(world, registry, treeBindings());
+    gw::World loaded;
+    ASSERT_TRUE(gw::deserialize_scene_json(loaded, registry, treeBindings(), data).ok);
+
+    const std::vector<gw::Entity> order = gw::HierarchyManager::depthFirstOrder(loaded);
+    ASSERT_EQ(order.size(), 201u);
+    for (size_t i = 1; i < order.size(); ++i) {
+        EXPECT_EQ(gw::HierarchyManager::parentOf(loaded, order[i]), order[i - 1]);
+    }
 }
