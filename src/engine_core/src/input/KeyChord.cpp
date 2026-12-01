@@ -116,7 +116,7 @@ std::optional<KeyChord> parse_key_chord(std::string_view text) {
     }
 
     const bool isCharacter = chord.key < key::kSpecialBase;
-    if (isCharacter && (chord.mods & mod::Shift) != 0) return std::nullopt;
+    if (isCharacter && (chord.mods & mod::Shift) != 0 && (chord.mods & mod::Ctrl) == 0) return std::nullopt;
     if (isCharacter && (chord.mods & mod::Ctrl) != 0 && chord.key >= 'A' && chord.key <= 'Z') {
         chord.key += 'a' - 'A';
     }
