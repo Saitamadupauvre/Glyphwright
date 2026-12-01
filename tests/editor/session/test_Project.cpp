@@ -142,3 +142,47 @@ TEST_F(ProjectTest, InvalidSceneIsAnErrorAndLeavesWorldEmpty) {
 TEST(EngineBindings, CoverNativeAndStdlibComponents) {
     EXPECT_EQ(engine_scene_bindings().size(), 5u);
 }
+
+TEST_F(ProjectTest, ASavedSceneLoadsBackWithTheSameValues) {
+    Project project;
+    project.scenePath = _dir / "main.scene.json";
+    write(project.scenePath, kSceneWithOneSprite);
+    gw::World world;
+    ASSERT_TRUE(load_scene(world, gw::ReflectionRegistry::instance(), project).ok);
+    world.getComponent<gw::Transform>(world.allEntities().front())->x = 42.0f;
+
+    ASSERT_EQ(save_scene(world, gw::ReflectionRegistry::instance(), project.scenePath), "");
+
+    gw::World reloaded;
+    ASSERT_TRUE(load_scene(reloaded, gw::ReflectionRegistry::instance(), project).ok);
+    ASSERT_EQ(reloaded.aliveCount(), 1u);
+    EXPECT_FLOAT_EQ(reloaded.getComponent<gw::Transform>(reloaded.allEntities().front())->x, 42.0f);
+    EXPECT_FALSE(fs::exists(_dir / "main.scene.json.tmp"));
+}
+
+TEST_F(ProjectTest, SavingIntoAMissingDirectoryReportsAnError) {
+    gw::World world;
+    const std::string error =
+        save_scene(world, gw::ReflectionRegistry::instance(), _dir / "missing" / "main.scene.json");
+    EXPECT_NE(error.find("cannot write scene"), std::string::npos) << error;
+}
+
+TEST_F(ProjectTest, AFailedSaveKeepsTheTargetAndRemovesTheTemporaryFile) {
+    const fs::path target = _dir / "main.scene.json";
+    write(target / "occupied.txt", "x");
+    gw::World world;
+    EXPECT_NE(save_scene(world, gw::ReflectionRegistry::instance(), target), "");
+    EXPECT_TRUE(fs::exists(target / "occupied.txt"));
+    EXPECT_FALSE(fs::exists(_dir / "main.scene.json.tmp"));
+}
+
+TEST(EngineComponentTypes, MatchTheSceneBindings) {
+    const auto& bindings = engine_scene_bindings();
+    const auto& types = engine_component_types();
+    ASSERT_EQ(types.size(), bindings.size());
+    for (size_t i = 0; i < types.size(); ++i) {
+        EXPECT_EQ(types[i].name, bindings[i].name);
+        EXPECT_EQ(types[i].type, bindings[i].type);
+        EXPECT_EQ(types[i].defaults.size(), types[i].size);
+    }
+}

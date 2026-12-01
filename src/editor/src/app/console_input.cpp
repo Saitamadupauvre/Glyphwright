@@ -16,4 +16,12 @@ void deliver_ctrl_c_as_key() {
 #endif
 }
 
+bool shift_key_held() {
+#if defined(_WIN32)
+    return (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+#else
+    return false;
+#endif
+}
+
 } // namespace gw::editor

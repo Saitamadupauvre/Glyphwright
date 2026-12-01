@@ -18,10 +18,14 @@ PanelView PropertiesPanel::view(std::optional<Entity> selected) const {
         ? buildWorldInspector(_world, _registry, _knownSingletonTypes)
         : buildInspector(_world, *selected, _registry, _knownTypes);
 
+    const bool targetable = *selected != kInvalidEntity;
     for (const auto& component : components) {
         PanelRow row{component.typeName, RowStyle::Bold, 0, {}};
+        if (targetable) row.target = RowTarget{component.typeName, {}};
         for (const auto& field : component.fields) {
-            row.children.push_back(PanelRow{field.name + " = " + field.valueText, RowStyle::Normal, 1, {}});
+            PanelRow child{field.name + " = " + field.valueText, RowStyle::Normal, 1, {}};
+            if (targetable) child.target = RowTarget{component.typeName, field.name};
+            row.children.push_back(std::move(child));
         }
         view.rows.push_back(std::move(row));
     }

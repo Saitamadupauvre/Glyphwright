@@ -24,12 +24,17 @@ constexpr const char* kDefaultBindings = R"json({"contexts": {
         "Play.Start": ["p"],
         "Play.Pause": ["o"],
         "Play.Stop": ["s"],
+        "History.Undo": ["u", "Ctrl+Z"],
+        "History.Redo": ["U", "Ctrl+Shift+Z", "Ctrl+R"],
+        "Scene.Save": ["w", "Ctrl+S"],
         "Panel.Shrink": ["-"],
         "Panel.Grow": ["+", "="],
         "Palette.Open": [":", "Ctrl+P"],
         "App.Quit": ["q", "Ctrl+C"]
     },
     "Entities": {
+        "Entity.Create": ["a"],
+        "Entity.Delete": ["d", "Delete"],
         "List.Up": ["Up", "k"],
         "List.Down": ["Down", "j"],
         "List.Collapse": ["Left", "h"],
@@ -38,6 +43,9 @@ constexpr const char* kDefaultBindings = R"json({"contexts": {
         "List.Bottom": ["G", "End"]
     },
     "Properties": {
+        "Field.Edit": ["Enter"],
+        "Component.Add": ["a"],
+        "Component.Remove": ["d", "Delete"],
         "List.Up": ["Up", "k"],
         "List.Down": ["Down", "j"],
         "List.Collapse": ["Left", "h"],

@@ -62,7 +62,8 @@ int runOpen(const gw::editor::cli::OpenCommand& command) {
                                   command.rendererLibraryPath, gw::editor::session::executable_directory()),
                               [root = loaded.project.root, settings = gw::editor::session::default_build_settings()] {
                                   return gw::editor::session::build_game(root, settings);
-                              });
+                              },
+                              loaded.project.scenePath);
     app.run();
     return 0;
 }

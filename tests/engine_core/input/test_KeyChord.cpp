@@ -39,3 +39,13 @@ TEST(KeyChord, RoundTripsThroughText) {
         EXPECT_EQ(gw::to_string(*chord), text);
     }
 }
+
+TEST(KeyChord, ShiftOnACharacterNeedsCtrl) {
+    const auto chord = gw::parse_key_chord("Ctrl+Shift+Z");
+    ASSERT_TRUE(chord.has_value());
+    EXPECT_EQ(*chord, (gw::KeyChord{'z', gw::mod::Ctrl | gw::mod::Shift}));
+    EXPECT_EQ(gw::to_string(*chord), "Ctrl+Shift+Z");
+    EXPECT_NE(*chord, *gw::parse_key_chord("Ctrl+Z"));
+    EXPECT_FALSE(gw::parse_key_chord("Shift+z").has_value());
+    EXPECT_FALSE(gw::parse_key_chord("Alt+Shift+z").has_value());
+}

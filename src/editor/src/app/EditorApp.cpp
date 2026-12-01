@@ -6,6 +6,7 @@
 #include "gw/editor/app/border_highlight.hpp"
 #include "gw/editor/app/console_input.hpp"
 #include "gw/editor/app/event_key_chord.hpp"
+#include "gw/editor/session/Project.hpp"
 #include "gw/editor/state/editor_bindings.hpp"
 #include "gw/input/InputState.hpp"
 
@@ -45,13 +46,22 @@ std::optional<size_t> row_at(const std::vector<ftxui::Box>& rows, int x, int y) 
 EditorApp::EditorApp(World& world, const ReflectionRegistry& registry, session::PlayController& playController,
                      std::vector<KnownType> knownTypes, std::filesystem::path projectRoot,
                      std::vector<KnownType> knownSingletonTypes,
-                     std::filesystem::path rendererLibraryPath, session::PlayLauncher::BuildFn gameBuild)
+                     std::filesystem::path rendererLibraryPath, session::PlayLauncher::BuildFn gameBuild,
+                     std::filesystem::path scenePath)
     : _world(world),
       _play(playController),
       _launcher(playController, std::move(gameBuild)),
       _entityListPanel(world),
       _propertiesPanel(world, registry, std::move(knownTypes), std::move(knownSingletonTypes)),
-      _folderPanel(std::move(projectRoot)) {
+      _folderPanel(std::move(projectRoot)),
+      _sceneEditor(
+          world, registry, session::engine_component_types(),
+          [this](const std::string& line) { _consolePanel.log(line); },
+          [this] { return _play.state() != GameLoop::State::Stopped; },
+          scenePath.empty() ? SceneEditor::SaveFn{}
+                            : SceneEditor::SaveFn{[&registry, scenePath](const World& scene) {
+                                  return session::save_scene(scene, registry, scenePath);
+                              }}) {
     if (!rendererLibraryPath.empty()) {
         if (!_rendererLoader.load(rendererLibraryPath, _viewportRect)) {
             _consolePanel.log("Error: cannot load renderer '" + rendererLibraryPath.string() + "'");
@@ -177,7 +187,31 @@ void EditorApp::quit() {
 
 void EditorApp::pressGameAction(std::string_view action) { _world.singleton<InputState>().press(action); }
 
-void EditorApp::commitEdit(const std::string&) {}
+void EditorApp::commitEdit(const std::string& text) { _sceneEditor.commitFieldEdit(text); }
+
+std::optional<std::string> EditorApp::beginFieldEdit(Entity entity, const RowTarget& target) {
+    return _sceneEditor.beginFieldEdit(entity, target);
+}
+
+std::vector<std::string> EditorApp::addableComponents(Entity entity) {
+    return _sceneEditor.addableComponents(entity);
+}
+
+void EditorApp::addComponent(Entity entity, const std::string& name) { _sceneEditor.addComponent(entity, name); }
+
+void EditorApp::removeComponent(Entity entity, const std::string& name) {
+    _sceneEditor.removeComponent(entity, name);
+}
+
+std::optional<Entity> EditorApp::createEntity() { return _sceneEditor.createEntity(); }
+
+void EditorApp::destroyEntity(Entity entity) { _sceneEditor.destroyEntity(entity); }
+
+void EditorApp::undo() { _sceneEditor.undo(); }
+
+void EditorApp::redo() { _sceneEditor.redo(); }
+
+void EditorApp::saveScene() { _sceneEditor.save(); }
 
 void EditorApp::advanceGame() {
     const auto now = std::chrono::steady_clock::now();
@@ -320,8 +354,12 @@ ftxui::Element EditorApp::renderStatusLine() const {
         return ftxui::hbox({ftxui::text(" EDITOR KEY ") | ftxui::inverted,
                             ftxui::text(" Press one editor key, " + paletteKey + " lists all commands")});
     }
+    const std::string unsaved = _sceneEditor.hasUnsavedChanges()
+                                    ? "Unsaved changes (" + keyLabel("Global", "Scene.Save") + " to save) "
+                                    : "";
     return ftxui::hbox({ftxui::text(" " + paletteKey) | ftxui::bold,
-                        ftxui::text("  open the command list (all actions and their keys)") | ftxui::dim});
+                        ftxui::text("  open the command list (all actions and their keys)") | ftxui::dim,
+                        ftxui::filler(), ftxui::text(unsaved) | ftxui::bold});
 }
 
 ftxui::Element EditorApp::renderPalette() {
@@ -334,7 +372,8 @@ ftxui::Element EditorApp::renderPalette() {
         lines.push_back(mark_cursor(std::move(line), i == state.paletteCursor, true));
     }
     if (lines.empty()) lines.push_back(ftxui::text("No matching action") | ftxui::dim);
-    return ftxui::window(ftxui::text(" Commands ") | ftxui::bold,
+    const char* title = state.overlay == Overlay::AddComponent ? " Add component " : " Commands ";
+    return ftxui::window(ftxui::text(title) | ftxui::bold,
                          ftxui::vbox({ftxui::text(": " + state.paletteQuery + "_"), ftxui::separator(),
                                       scrollable(std::move(lines))})) |
            ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 64) | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 18);
@@ -342,15 +381,17 @@ ftxui::Element EditorApp::renderPalette() {
 
 ftxui::Element EditorApp::renderOverlay() {
     const EditorState& state = _controller->state();
-    if (state.overlay == Overlay::Palette) return renderPalette();
+    if (state.overlay == Overlay::Palette || state.overlay == Overlay::AddComponent) return renderPalette();
     if (state.overlay == Overlay::Editing) {
         return ftxui::window(ftxui::text(" Editing ") | ftxui::bold, ftxui::text(state.editBuffer + "_")) |
                ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, 40);
     }
     const std::string answers = keyLabel("ConfirmQuit", "Quit.Confirm") + " quit    " +
                                 keyLabel("ConfirmQuit", "Quit.Cancel") + " cancel";
+    const char* question = _sceneEditor.hasUnsavedChanges() ? " Quit and lose the unsaved scene changes? "
+                                                            : " Quit the editor? ";
     return ftxui::window(ftxui::text(" Quit ") | ftxui::bold,
-                         ftxui::vbox({ftxui::text(" Quit the editor? ") | ftxui::hcenter,
+                         ftxui::vbox({ftxui::text(question) | ftxui::hcenter,
                                       ftxui::text(" " + answers + " ") | ftxui::hcenter}));
 }
 
@@ -435,7 +476,7 @@ bool EditorApp::handleEvent(ftxui::Event event) {
     if (event.is_mouse()) return handleMouse(event.mouse());
     const std::optional<KeyChord> chord = key_chord_from_event(event);
     if (!chord) return false;
-    _controller->handleKey(*chord);
+    _controller->handleKey(with_shift_state(*chord, shift_key_held()));
     return true;
 }
 
@@ -445,6 +486,7 @@ void EditorApp::run() {
 
     auto screen = ftxui::ScreenInteractive::Fullscreen();
     screen.ForceHandleCtrlC(false);
+    screen.ForceHandleCtrlZ(false);
     _screen = &screen;
 
     std::atomic<bool> running{true};

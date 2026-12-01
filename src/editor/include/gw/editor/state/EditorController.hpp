@@ -54,6 +54,15 @@ private:
     void executePanel(std::string_view action);
     void executeOverlay(std::string_view action);
     void runPaletteSelection();
+    bool choosingFromList() const;
+
+    std::optional<Entity> selectedEntity() const;
+    std::optional<RowTarget> cursorTarget();
+    void editField();
+    void openComponentPicker();
+    void removeCursorComponent();
+    void createEntity();
+    void destroySelectedEntity();
 
     void moveFocus(std::string_view direction);
     void cycleFocus(int step);
@@ -72,6 +81,7 @@ private:
     InputActionMap _gameMap;
     EditorState _state;
     std::optional<size_t> _stoppedSelection;
+    std::vector<std::string> _componentChoices;
 };
 
 } // namespace gw::editor

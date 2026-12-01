@@ -19,7 +19,8 @@ public:
     }
     std::vector<PanelRow> propertyRows(std::optional<gw::Entity> selected) override {
         if (!selected) return {};
-        return {PanelRow{"Transform", RowStyle::Bold, 0, {PanelRow{"x = 1", RowStyle::Normal, 1, {}}}},
+        PanelRow x{"x = 1", RowStyle::Normal, 1, {}, RowTarget{"Transform", "x"}};
+        return {PanelRow{"Transform", RowStyle::Bold, 0, {x}, RowTarget{"Transform", ""}},
                 PanelRow{"Sprite", RowStyle::Bold, 0, {PanelRow{"layer = 0", RowStyle::Normal, 1, {}}}}};
     }
     std::vector<PanelRow> projectRows() override {
@@ -46,6 +47,33 @@ public:
     void quit() override { calls.push_back("quit"); }
     void pressGameAction(std::string_view action) override { calls.push_back("game:" + std::string(action)); }
     void commitEdit(const std::string& text) override { calls.push_back("commit:" + text); }
+    std::optional<std::string> beginFieldEdit(gw::Entity, const RowTarget& target) override {
+        calls.push_back("begin:" + target.component + "." + target.field);
+        return editText;
+    }
+    std::vector<std::string> addableComponents(gw::Entity) override { return addable; }
+    void addComponent(gw::Entity entity, const std::string& name) override {
+        calls.push_back("add:" + name + "@" + std::to_string(entity.id));
+    }
+    void removeComponent(gw::Entity entity, const std::string& name) override {
+        calls.push_back("remove:" + name + "@" + std::to_string(entity.id));
+    }
+    std::optional<gw::Entity> createEntity() override {
+        calls.push_back("create");
+        if (locked) return std::nullopt;
+        return world.createEntity();
+    }
+    void destroyEntity(gw::Entity entity) override {
+        calls.push_back("destroy:" + std::to_string(entity.id));
+        if (!locked) world.destroyEntity(entity);
+    }
+    void undo() override { calls.push_back("undo"); }
+    void redo() override { calls.push_back("redo"); }
+    void saveScene() override { calls.push_back("save"); }
+
+    std::optional<std::string> editText = "1";
+    std::vector<std::string> addable{"gw::Sprite", "gw::Velocity"};
+    bool locked = false;
 
     gw::World world;
     EntityListCache cache{world};
@@ -471,4 +499,119 @@ TEST(EntityListCacheTest, RebuildsOnlyWhenTheWorldChanges) {
     world.clear();
     EXPECT_EQ(cache.entries().size(), 1u);
     EXPECT_EQ(cache.rebuildCount(), 3u);
+}
+
+TEST_F(Controller, EnterOnAFieldOpensTheEditorWithItsValueAndCommits) {
+    EditorController& controller = make();
+    press(controller, "j");
+    press(controller, "3");
+    press(controller, "j");
+    press(controller, "Enter");
+    EXPECT_EQ(controller.state().overlay, Overlay::Editing);
+    EXPECT_EQ(controller.state().editBuffer, "1");
+    press(controller, "2");
+    press(controller, "Enter");
+    EXPECT_EQ(host.calls, (std::vector<std::string>{"begin:Transform.x", "commit:12"}));
+}
+
+TEST_F(Controller, EnterDoesNothingOnAHeaderRowOrWithoutAnEntity) {
+    EditorController& controller = make();
+    press(controller, "3");
+    press(controller, "j");
+    press(controller, "Enter");
+    press(controller, "1");
+    press(controller, "j");
+    press(controller, "3");
+    press(controller, "Enter");
+    EXPECT_TRUE(host.calls.empty());
+    EXPECT_EQ(controller.state().overlay, Overlay::None);
+}
+
+TEST_F(Controller, NoEditorOpensWhenTheHostHasNothingToEdit) {
+    host.editText.reset();
+    EditorController& controller = make();
+    press(controller, "j");
+    press(controller, "3");
+    press(controller, "j");
+    press(controller, "Enter");
+    EXPECT_EQ(controller.state().overlay, Overlay::None);
+}
+
+TEST_F(Controller, TheComponentPickerFiltersAndAddsToTheSelection) {
+    EditorController& controller = make();
+    press(controller, "j");
+    press(controller, "3");
+    press(controller, "a");
+    ASSERT_EQ(controller.state().overlay, Overlay::AddComponent);
+    EXPECT_EQ(controller.paletteEntries().size(), 2u);
+    for (const char* key : {"v", "e", "l"}) press(controller, key);
+    ASSERT_EQ(controller.paletteEntries().size(), 1u);
+    press(controller, "Enter");
+    EXPECT_EQ(host.calls, std::vector<std::string>{"add:gw::Velocity@1"});
+    EXPECT_EQ(controller.state().overlay, Overlay::None);
+}
+
+TEST_F(Controller, CancellingOrAnEmptyComponentPickerAddsNothing) {
+    EditorController& controller = make();
+    press(controller, "j");
+    press(controller, "3");
+    press(controller, "a");
+    press(controller, "Escape");
+    host.addable.clear();
+    press(controller, "a");
+    press(controller, "Down");
+    press(controller, "Enter");
+    EXPECT_TRUE(host.calls.empty());
+    EXPECT_EQ(controller.state().overlay, Overlay::None);
+}
+
+TEST_F(Controller, DeleteInPropertiesRemovesTheComponentUnderTheCursor) {
+    EditorController& controller = make();
+    press(controller, "j");
+    press(controller, "3");
+    press(controller, "j");
+    press(controller, "d");
+    EXPECT_EQ(host.calls, std::vector<std::string>{"remove:Transform@1"});
+}
+
+TEST_F(Controller, AInTheEntityListCreatesAndSelectsAnEntity) {
+    EditorController& controller = make();
+    press(controller, "a");
+    EXPECT_EQ(host.calls, std::vector<std::string>{"create"});
+    EXPECT_EQ(controller.state().selected, (gw::Entity{4, 0}));
+}
+
+TEST_F(Controller, DeleteInTheEntityListDestroysAndSelectsTheNextEntity) {
+    EditorController& controller = make();
+    press(controller, "j");
+    press(controller, "d");
+    EXPECT_EQ(host.calls, std::vector<std::string>{"destroy:1"});
+    EXPECT_EQ(controller.state().selected, b);
+}
+
+TEST_F(Controller, DeleteIgnoresTheWorldRow) {
+    EditorController& controller = make();
+    press(controller, "d");
+    EXPECT_TRUE(host.calls.empty());
+}
+
+TEST_F(Controller, ARefusedDestroyKeepsTheSelection) {
+    host.locked = true;
+    EditorController& controller = make();
+    press(controller, "j");
+    press(controller, "d");
+    EXPECT_EQ(controller.state().selected, a);
+}
+
+TEST_F(Controller, HistoryAndSaveKeysWorkFromAnyPanel) {
+    EditorController& controller = make();
+    for (const char* key : {"u", "U", "Ctrl+R", "w", "Ctrl+S"}) press(controller, key);
+    EXPECT_EQ(host.calls, (std::vector<std::string>{"undo", "redo", "redo", "save", "save"}));
+}
+
+TEST_F(Controller, CtrlZUndoesAndCtrlShiftZRedoes) {
+    EditorController& controller = make();
+    press(controller, "Ctrl+Z");
+    press(controller, "Ctrl+Shift+Z");
+    EXPECT_EQ(host.calls, (std::vector<std::string>{"undo", "redo"}));
 }

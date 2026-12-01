@@ -108,7 +108,8 @@ void PlayController::unloadModule() {
 
 bool PlayController::restoreScene() {
     _world.clear();
-    SceneDeserializeResult result = deserialize_scene_json(_world, _reflection, _bindings, _snapshot);
+    SceneDeserializeResult result =
+        deserialize_scene_json(_world, _reflection, _bindings, _snapshot, SceneHandles::Preserve);
     if (!result.ok) {
         _lastError = "cannot restore the scene after Stop";
         for (const std::string& error : result.errors) _lastError += "\n  " + error;

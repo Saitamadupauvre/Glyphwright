@@ -1,6 +1,7 @@
 #include "gw/editor/session/Project.hpp"
 #include <fstream>
 #include <sstream>
+#include <system_error>
 #include "gw/Hierarchy.hpp"
 #include "gw/Collider2D.hpp"
 #include "gw/Sprite.hpp"
@@ -94,6 +95,42 @@ const std::vector<SceneComponentBinding>& engine_scene_bindings() {
         {std::type_index(typeid(Collider2D)), "gw::Collider2D"},
     };
     return bindings;
+}
+
+const std::vector<ComponentType>& engine_component_types() {
+    static const std::vector<ComponentType> types = {
+        make_component_type<Transform>("gw::Transform"),
+        make_component_type<Hierarchy>("gw::Hierarchy"),
+        make_component_type<Sprite>("gw::Sprite"),
+        make_component_type<Velocity>("gw::Velocity"),
+        make_component_type<Collider2D>("gw::Collider2D"),
+    };
+    return types;
+}
+
+std::string save_scene(const World& world, const ReflectionRegistry& registry, const fs::path& scenePath) {
+    const std::string text = serialize_scene_json(world, registry, engine_scene_bindings());
+    fs::path temporary = scenePath;
+    temporary += ".tmp";
+
+    std::error_code ec;
+    {
+        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+        file << text;
+        file.close();
+        if (!file) {
+            fs::remove(temporary, ec);
+            return "cannot write scene '" + scenePath.string() + "'";
+        }
+    }
+
+    fs::rename(temporary, scenePath, ec);
+    if (ec) {
+        const std::string reason = ec.message();
+        fs::remove(temporary, ec);
+        return "cannot save scene '" + scenePath.string() + "': " + reason;
+    }
+    return {};
 }
 
 SceneLoadResult load_scene(World& world, const ReflectionRegistry& registry, const Project& project) {

@@ -1,4 +1,5 @@
 #include "gw/World.hpp"
+#include <algorithm>
 
 namespace gw {
 
@@ -53,6 +54,24 @@ Entity World::createEntity() {
     ++_aliveCount;
     ++_revision;
     return Entity{id, _generations[id]};
+}
+
+bool World::restoreEntity(Entity e) {
+    if (e.id == 0) return false;
+    if (e.id < _nextEntityId) {
+        if (_alive[e.id] != 0) return false;
+        _freeIds.erase(std::remove(_freeIds.begin(), _freeIds.end(), e.id), _freeIds.end());
+    } else {
+        for (uint32_t id = _nextEntityId; id < e.id; ++id) _freeIds.push_back(id);
+        _nextEntityId = e.id + 1;
+        _generations.resize(static_cast<size_t>(e.id) + 1, 0);
+        _alive.resize(static_cast<size_t>(e.id) + 1, 0);
+    }
+    _generations[e.id] = e.generation;
+    _alive[e.id] = 1;
+    ++_aliveCount;
+    ++_revision;
+    return true;
 }
 
 bool World::isAlive(Entity e) const {

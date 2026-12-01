@@ -4,6 +4,7 @@
 #include <vector>
 #include "gw/Reflection.hpp"
 #include "gw/World.hpp"
+#include "gw/editor/commands/ComponentType.hpp"
 #include "gw/scene/SceneTypes.hpp"
 
 namespace gw::editor::session {
@@ -32,6 +33,11 @@ ProjectLoadResult load_project(const std::filesystem::path& start);
 
 const std::vector<SceneComponentBinding>& engine_scene_bindings();
 
+const std::vector<ComponentType>& engine_component_types();
+
 SceneLoadResult load_scene(World& world, const ReflectionRegistry& registry, const Project& project);
+
+std::string save_scene(const World& world, const ReflectionRegistry& registry,
+                       const std::filesystem::path& scenePath);
 
 } // namespace gw::editor::session

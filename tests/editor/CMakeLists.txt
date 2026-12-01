@@ -9,6 +9,9 @@ target_sources(gw_tests PRIVATE
     session/test_PlayLauncher.cpp
     model/test_EntityListModel.cpp
     model/test_InspectorModel.cpp
+    model/test_field_value.cpp
+    commands/test_CommandStack.cpp
+    state/test_SceneEditor.cpp
     panels/test_EntityListPanel.cpp
     panels/test_PropertiesPanel.cpp
     panels/test_FolderPanel.cpp
