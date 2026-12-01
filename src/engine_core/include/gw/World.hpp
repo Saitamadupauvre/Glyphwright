@@ -29,6 +29,7 @@ public:
     void destroyEntity(Entity e);
     bool isAlive(Entity e) const;
     size_t aliveCount() const { return _aliveCount; }
+    uint64_t revision() const { return _revision; }
 
     template <typename T>
     T& addComponent(Entity e, T value) {
@@ -203,6 +204,7 @@ private:
 
     uint32_t _nextEntityId = 1;
     size_t _aliveCount = 0;
+    uint64_t _revision = 0;
     std::vector<uint32_t> _generations{0};
     std::vector<uint8_t> _alive{0};
     std::vector<uint32_t> _freeIds;

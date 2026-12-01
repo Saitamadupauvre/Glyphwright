@@ -154,3 +154,18 @@ TEST(WorldEntities, AllEntitiesExcludesDestroyedAndIsSortedById) {
     EXPECT_EQ(entities[0], a);
     EXPECT_EQ(entities[1], c);
 }
+
+TEST(WorldRevision, ChangesWhenEntitiesAreCreatedDestroyedOrCleared) {
+    gw::World world;
+    const uint64_t start = world.revision();
+    const gw::Entity e = world.createEntity();
+    const uint64_t created = world.revision();
+    EXPECT_GT(created, start);
+    world.destroyEntity(e);
+    const uint64_t destroyed = world.revision();
+    EXPECT_GT(destroyed, created);
+    world.destroyEntity(e);
+    EXPECT_EQ(world.revision(), destroyed);
+    world.clear();
+    EXPECT_GT(world.revision(), destroyed);
+}

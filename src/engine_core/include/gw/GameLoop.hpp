@@ -5,6 +5,7 @@
 namespace gw {
 
 class World;
+struct InputState;
 
 class GameLoop {
 public:
@@ -24,6 +25,7 @@ public:
     State state() const { return _state; }
 
 private:
+    InputState* inputState();
     void runPhase(const std::vector<SystemInfo>& systems);
 
     World* _world;

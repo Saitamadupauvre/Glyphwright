@@ -4,6 +4,9 @@ add_library(engine_core SHARED
     src/Reflection.cpp
     src/SystemRegistry.cpp
     src/World.cpp
+    src/input/KeyChord.cpp
+    src/input/InputActionMap.cpp
+    src/input/InputContextStack.cpp
     src/scene/JsonValue.cpp
     src/scene/SceneBinary.cpp
     src/scene/SceneJson.cpp

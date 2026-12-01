@@ -19,6 +19,9 @@ add_library(gw_editor_models STATIC
     src/panels/FolderPanel.cpp
     src/panels/ViewportPanel.cpp
     src/panels/ConsolePanel.cpp
+    src/state/tree_rows.cpp
+    src/state/EditorController.cpp
+    src/state/editor_bindings.cpp
 )
 
 target_include_directories(gw_editor_models PUBLIC include)
@@ -62,6 +65,9 @@ target_compile_definitions(gw_editor_session PRIVATE
 
 add_library(gw_editor_shell STATIC
     src/app/EditorApp.cpp
+    src/app/event_key_chord.cpp
+    src/app/console_input.cpp
+    src/app/border_highlight.cpp
 )
 
 target_include_directories(gw_editor_shell PUBLIC include)

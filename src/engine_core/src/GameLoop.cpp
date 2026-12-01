@@ -1,5 +1,6 @@
 #include "gw/GameLoop.hpp"
 #include "gw/World.hpp"
+#include "gw/input/InputState.hpp"
 
 namespace gw {
 
@@ -45,17 +46,25 @@ void GameLoop::tick(float dt) {
     _accumulator += dt;
     if (_fixedDt > 0.0f) {
         while (_accumulator >= _fixedDt) {
+            if (InputState* input = inputState()) input->beginFixedStep();
             runPhase(_fixedUpdateSystems);
+            if (InputState* input = inputState()) input->endPhase();
             _accumulator -= _fixedDt;
         }
     }
 
+    if (InputState* input = inputState()) input->beginUpdate();
     runPhase(_updateSystems);
+    if (InputState* input = inputState()) input->endPhase();
     runPhase(_renderSystems);
 }
 
 void GameLoop::renderFrame() {
     runPhase(_registry->resolveOrder(Phase::Render));
+}
+
+InputState* GameLoop::inputState() {
+    return _world->hasSingleton<InputState>() ? &_world->singleton<InputState>() : nullptr;
 }
 
 void GameLoop::runPhase(const std::vector<SystemInfo>& systems) {

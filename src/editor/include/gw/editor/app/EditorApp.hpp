@@ -2,9 +2,11 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 #include <ftxui/component/component.hpp>
+#include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <ftxui/screen/box.hpp>
 #include "gw/Reflection.hpp"
@@ -18,10 +20,12 @@
 #include "gw/editor/panels/ViewportPanel.hpp"
 #include "gw/editor/session/PlayController.hpp"
 #include "gw/editor/session/PlayLauncher.hpp"
+#include "gw/editor/state/EditorController.hpp"
+#include "gw/editor/state/EditorHost.hpp"
 
 namespace gw::editor {
 
-class EditorApp {
+class EditorApp : private EditorHost {
 public:
     EditorApp(World& world, const ReflectionRegistry& registry, session::PlayController& playController,
               std::vector<KnownType> knownTypes, std::filesystem::path projectRoot,
@@ -31,19 +35,47 @@ public:
     void run();
 
 private:
-    ftxui::Component buildEntityListComponent();
-    ftxui::Component buildViewportComponent();
-    ftxui::Component buildPropertiesComponent();
-    ftxui::Component buildBottomComponent();
-    void onPlay();
-    void onPause();
-    void onStop();
+    struct PanelBoxes {
+        ftxui::Box area;
+        std::vector<ftxui::Box> rows;
+    };
+
+    const std::vector<EntityListEntry>& entities() override;
+    std::vector<PanelRow> propertyRows(std::optional<Entity> selected) override;
+    std::vector<PanelRow> projectRows() override;
+    size_t consoleLineCount() override;
+    GameLoop::State playState() override;
+    void play() override;
+    void togglePause() override;
+    void stop() override;
+    void quit() override;
+    void pressGameAction(std::string_view action) override;
+    void commitEdit(const std::string& text) override;
+
+    ftxui::Component buildLayout();
+    void advanceGame();
+    bool handleEvent(ftxui::Event event);
+    bool handleMouse(const ftxui::Mouse& mouse);
+    bool handleClick(int x, int y);
+
+    ftxui::Element renderEntities();
+    ftxui::Element renderViewport();
+    ftxui::Element renderProperties();
+    ftxui::Element renderBottom();
+    ftxui::Element renderStatusLine() const;
+    ftxui::Element renderOverlay();
+    ftxui::Element renderPalette();
+    ftxui::Element renderTree(const std::vector<TreeRow>& rows, size_t cursor, bool focused, PanelBoxes& boxes);
+    ftxui::Element renderWindow(PanelId panel, const std::string& title, ftxui::Element content) const;
+    std::string keyLabel(std::string_view context, std::string_view action) const;
+
     void onBuildPoll();
     void reportLaunch(session::LaunchStatus status);
     void logError(const std::string& message);
+    void logAll(const std::vector<std::string>& errors);
+    InputActionMap loadEditorMap(const std::filesystem::path& projectRoot);
+    void reloadGameMap();
     const char* stateLabel() const;
-    ftxui::Element renderPanel(const PanelView& view) const;
-    ftxui::Element renderRows(const std::vector<PanelRow>& rows) const;
 
     World& _world;
     session::PlayController& _play;
@@ -59,14 +91,23 @@ private:
     PropertiesPanel _propertiesPanel;
     ConsolePanel _consolePanel;
     FolderPanel _folderPanel;
+    std::vector<PanelRow> _projectRows;
+    std::chrono::steady_clock::time_point _projectRowsTime{};
 
-    std::vector<std::string> _entityLabels;
-    std::vector<std::string> _bottomTabLabels{"Console", "Project"};
-    int _selectedEntityIndex = 0;
-    int _selectedBottomTab = 0;
-    int _leftPaneWidth = 30;
-    int _rightPaneWidth = 40;
-    int _bottomPaneHeight = 12;
+    PanelBoxes _entityBoxes;
+    PanelBoxes _viewportBoxes;
+    PanelBoxes _propertyBoxes;
+    PanelBoxes _bottomBoxes;
+    ftxui::Box _playBox;
+    ftxui::Box _pauseBox;
+    ftxui::Box _stopBox;
+    ftxui::Box _consoleTabBox;
+    ftxui::Box _projectTabBox;
+    bool _mouseDown = false;
+    ftxui::ScreenInteractive* _screen = nullptr;
+
+    InputActionMap _editorMap;
+    std::unique_ptr<EditorController> _controller;
 };
 
 } // namespace gw::editor

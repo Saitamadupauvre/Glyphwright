@@ -36,6 +36,7 @@ void World::clear() {
     _generations.assign(1, 0);
     _alive.assign(1, 0);
     _freeIds.clear();
+    ++_revision;
 }
 
 Entity World::createEntity() {
@@ -50,6 +51,7 @@ Entity World::createEntity() {
     }
     _alive[id] = 1;
     ++_aliveCount;
+    ++_revision;
     return Entity{id, _generations[id]};
 }
 
@@ -66,6 +68,7 @@ void World::destroyEntity(Entity e) {
     ++_generations[e.id];
     _freeIds.push_back(e.id);
     --_aliveCount;
+    ++_revision;
 }
 
 } // namespace gw
