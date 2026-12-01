@@ -32,6 +32,7 @@ public:
 
     std::optional<Entity> createEntity();
     void destroyEntity(Entity entity);
+    void setParent(Entity child, Entity parent, Entity beforeSibling = kInvalidEntity);
 
     void undo();
     void redo();

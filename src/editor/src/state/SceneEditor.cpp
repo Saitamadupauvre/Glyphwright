@@ -89,6 +89,11 @@ void SceneEditor::destroyEntity(Entity entity) {
     run(std::make_unique<DestroyEntityCommand>(entity, _types));
 }
 
+void SceneEditor::setParent(Entity child, Entity parent, Entity beforeSibling) {
+    if (!editable()) return;
+    run(std::make_unique<SetParentCommand>(child, parent, beforeSibling));
+}
+
 void SceneEditor::undo() {
     if (editable()) report("Undo: ", _history.undo());
 }
